@@ -2,7 +2,7 @@
 // @name         ERP — router bridge for the Dock's Remote
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/bridge.png
-// @version      1.1.1
+// @version      1.2.0
 // @description  Lets the ERP Dock's Remote open a customer's modem page without the ERP: a temporary port on the RO itself (RouterOS 7 REST), only for your own IP, removed by the router after 30 minutes. Router logins stay in Tampermonkey's storage, which the ERP page can't read.
 // @match        https://*/*
 // @run-at       document-start
@@ -45,6 +45,26 @@
     return c;
   }
   GM_registerMenuCommand("Router bridge: set up or edit an RO", () => setup(""));
+  // Find the ROs on the NOC WireGuard (10.99.98.x): one RouterOS login, asked once here, and each address that accepts
+  // it answers with its name (/system/identity), so every RO is set up in one go instead of one by one. The modem port
+  // then opens on the RO's WireGuard address, which loads only on a PC on the NOC WireGuard. Logins stay in this storage.
+  async function discover(net = "10.99.98") {
+    const user = prompt("Find ROs on the NOC WireGuard: RouterOS user that works on the ROs (a user limited to this job is best):", GM_getValue("wgUser", "")); if (!user) return null;
+    const pass = prompt(`Password for ${user} (kept in Tampermonkey's storage on this PC only):`, ""); if (pass == null) return null;
+    GM_setValue("wgUser", user.trim());
+    const found = [], refused = [], hosts = Array.from({ length: 254 }, (_, i) => `${net}.${i + 1}`); let next = 0;
+    const probe = (host) => new Promise((ok) => GM_xmlhttpRequest({ method: "GET", url: `http://${host}/rest/system/identity`, timeout: 4000,
+      headers: { Authorization: `Basic ${btoa(`${user.trim()}:${pass}`)}` },
+      onload: (r) => { if (r.status === 200) { try { const n = JSON.parse(r.responseText).name; if (n) found.push({ name: String(n).trim(), host }); } catch { /* not RouterOS */ } } else if (r.status === 401) refused.push(host); ok(); },
+      onerror: () => ok(), ontimeout: () => ok() }));
+    await Promise.all(Array.from({ length: 24 }, async () => { while (next < hosts.length) await probe(hosts[next++]); }));
+    const keep = list().filter((c) => !found.some((f) => fold(f.name) === fold(c.name)));
+    save([...keep, ...found.map((f) => ({ name: f.name, host: f.host, scheme: "http", port: "", nas: (find(f.name) || {}).nas || "", user: user.trim(), pass }))]);
+    return { found: found.map((f) => `${f.name} (${f.host})`).sort(), refused };
+  }
+  GM_registerMenuCommand("Router bridge: find all ROs on the NOC WireGuard", async () => {
+    const r = await discover(); if (r) alert(`Found ${r.found.length} RO${r.found.length === 1 ? "" : "s"}:\n${r.found.join("\n") || "none"}${r.refused.length ? `\n\nLogin refused on: ${r.refused.join(", ")}` : ""}`);
+  });
   GM_registerMenuCommand("Router bridge: remove an RO", () => {
     const n = prompt(`Remove which RO? (${list().map((c) => c.name).join(", ") || "none set up"})`); if (!n) return;
     save(list().filter((c) => fold(c.name) !== fold(n)));
@@ -119,8 +139,9 @@
     const d = e.data; if (d?.erpBridge !== "req" || e.origin !== location.origin) return;
     const reply = (ok, data) => window.postMessage({ erpBridge: "res", id: d.id, ok, ...(ok ? { data } : { error: data?.message || String(data), code: data?.code }) }, "*");
     try {
-      if (d.op === "status") return reply(true, { version: 1, ros: list().map((c) => ({ name: c.name, nas: c.nas })) });
+      if (d.op === "status") return reply(true, { version: 2, ros: list().map((c) => ({ name: c.name, nas: c.nas, wg: /^10\.99\.98\./.test(c.host) })) });
       if (d.op === "setup") { const c = setup(d.ro || ""); return reply(true, c ? { name: c.name } : null); }
+      if (d.op === "discover") return reply(true, await discover());
       if (d.op === "open") return reply(true, await open(d));
       if (d.op === "close") return reply(true, await close(d));
       reply(false, new Error("unknown request"));

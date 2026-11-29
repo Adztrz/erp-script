@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.38.1
+// @version      3.39.0
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -3700,7 +3700,7 @@
         const o = await bridge("open", { ro: s.ro, nas: s.ip, modemIp: s.addr, minutes: 30, tag: r.username });
         m.web.own = o; m.web.tunnel = null;
         if (win && !win.closed) win.location.replace(o.url); else window.open(o.url, "_blank", "noopener");
-        m.msg = { good: true, text: `Remote: opened ${o.url} on ${o.ro} without the ERP, for your IP (${o.me}) only; the router removes it in 30 minutes.${copied}` };
+        m.msg = { good: true, text: `Remote: opened ${o.url} on ${o.ro} without the ERP${/^http:\/\/10\.99\.98\./.test(o.url) ? " over the NOC WireGuard" : ""}, for your IP (${o.me}) only; the router removes it in 30 minutes.${copied}` };
       } catch (err) {
         if (err.code === "noro") { // not set up for this RO yet: offer the setup instead of the ERP's access (WireGuard-only, 2 a 10 min)
           m.web.needSetup = realRo(s) || s.ro; win?.close(); m.msg = { text: `Remote: the router bridge doesn't know ${m.web.needSetup} yet. Press "Set up ${m.web.needSetup}" under Web page, then Remote again.` }; modemDraw(m); return true; }
@@ -3963,9 +3963,15 @@
       }
       const want = realRo(s) || s.ro;
       if (bridgeInfo && want && !bridgeKnows(want, s.ip)) {
-        const su = el("button", "btn primary", `Set up ${want}`); su.type = "button"; su.dataset.k = `${m.key}bsetup`;
+        const su = el("button", "btn", `Set up ${want} by hand`); su.type = "button"; su.dataset.k = `${m.key}bsetup`;
         su.onclick = async () => { await bridge("setup", { ro: want }, 600000).catch(() => null); await bridgeStatus(); w.needSetup = null; redraw(); }; // cancelled halfway: still not known, so the button stays
-        const p = el("p", "note"); p.append(`The router bridge doesn't know ${want} yet: set it up once (its public address, API port, NAS address and a RouterOS login), then press Remote.`); box.append(p, su);
+        const p = el("p", "note"); p.append(`The router bridge doesn't know ${want} yet. Find all ROs on the NOC WireGuard at once (one RouterOS login; needs this PC on the WireGuard), or set this one up by hand, then press Remote.`);
+        const fa = el("button", "btn", w.finding ? "Looking at 10.99.98.1–254… (~30 s)" : "Find all ROs on the WireGuard"); fa.type = "button"; fa.disabled = !!w.finding; fa.dataset.k = `${m.key}bfind`;
+        fa.onclick = async () => { w.finding = true; redraw();
+          try { const r = await bridge("discover", {}, 600000); m.msg = r ? { good: r.found.length > 0, text: `Router bridge: found ${r.found.length} RO${r.found.length === 1 ? "" : "s"} on the WireGuard${r.found.length ? ` (${r.found.join(", ")})` : " (is this PC on the NOC WireGuard, and is the RouterOS www service on?)"}${r.refused.length ? `; login refused on ${r.refused.join(", ")}` : ""}.` } : null; }
+          catch (err) { m.msg = { bad: true, text: `Router bridge: ${err.message}` }; }
+          w.finding = false; await bridgeStatus(); redraw(); };
+        const acts = el("div", "actions"); acts.append(fa, su); box.append(p, acts);
       }
       // test and 5-minute access, through the ERP when it found the session
       const acts = el("div", "actions");

@@ -46,9 +46,15 @@
       }
       const want = realRo(s) || s.ro;
       if (bridgeInfo && want && !bridgeKnows(want, s.ip)) {
-        const su = el("button", "btn primary", `Set up ${want}`); su.type = "button"; su.dataset.k = `${m.key}bsetup`;
+        const su = el("button", "btn", `Set up ${want} by hand`); su.type = "button"; su.dataset.k = `${m.key}bsetup`;
         su.onclick = async () => { await bridge("setup", { ro: want }, 600000).catch(() => null); await bridgeStatus(); w.needSetup = null; redraw(); }; // cancelled halfway: still not known, so the button stays
-        const p = el("p", "note"); p.append(`The router bridge doesn't know ${want} yet: set it up once (its public address, API port, NAS address and a RouterOS login), then press Remote.`); box.append(p, su);
+        const p = el("p", "note"); p.append(`The router bridge doesn't know ${want} yet. Find all ROs on the NOC WireGuard at once (one RouterOS login; needs this PC on the WireGuard), or set this one up by hand, then press Remote.`);
+        const fa = el("button", "btn", w.finding ? "Looking at 10.99.98.1–254… (~30 s)" : "Find all ROs on the WireGuard"); fa.type = "button"; fa.disabled = !!w.finding; fa.dataset.k = `${m.key}bfind`;
+        fa.onclick = async () => { w.finding = true; redraw();
+          try { const r = await bridge("discover", {}, 600000); m.msg = r ? { good: r.found.length > 0, text: `Router bridge: found ${r.found.length} RO${r.found.length === 1 ? "" : "s"} on the WireGuard${r.found.length ? ` (${r.found.join(", ")})` : " (is this PC on the NOC WireGuard, and is the RouterOS www service on?)"}${r.refused.length ? `; login refused on ${r.refused.join(", ")}` : ""}.` } : null; }
+          catch (err) { m.msg = { bad: true, text: `Router bridge: ${err.message}` }; }
+          w.finding = false; await bridgeStatus(); redraw(); };
+        const acts = el("div", "actions"); acts.append(fa, su); box.append(p, acts);
       }
       // test and 5-minute access, through the ERP when it found the session
       const acts = el("div", "actions");

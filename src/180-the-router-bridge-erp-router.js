@@ -26,7 +26,7 @@
         const o = await bridge("open", { ro: s.ro, nas: s.ip, modemIp: s.addr, minutes: 30, tag: r.username });
         m.web.own = o; m.web.tunnel = null;
         if (win && !win.closed) win.location.replace(o.url); else window.open(o.url, "_blank", "noopener");
-        m.msg = { good: true, text: `Remote: opened ${o.url} on ${o.ro} without the ERP, for your IP (${o.me}) only; the router removes it in 30 minutes.${copied}` };
+        m.msg = { good: true, text: `Remote: opened ${o.url} on ${o.ro} without the ERP${/^http:\/\/10\.99\.98\./.test(o.url) ? " over the NOC WireGuard" : ""}, for your IP (${o.me}) only; the router removes it in 30 minutes.${copied}` };
       } catch (err) {
         if (err.code === "noro") { // not set up for this RO yet: offer the setup instead of the ERP's access (WireGuard-only, 2 a 10 min)
           m.web.needSetup = realRo(s) || s.ro; win?.close(); m.msg = { text: `Remote: the router bridge doesn't know ${m.web.needSetup} yet. Press "Set up ${m.web.needSetup}" under Web page, then Remote again.` }; modemDraw(m); return true; }
