@@ -189,7 +189,11 @@
           m.reading = false; redraw(); };
         fact("Signal", sig, { extra: read });
       }
-      if (dev) fact("TR-069", `last report ${when(dev.inform) || "never"}${dev.ssid ? ` · WiFi ${dev.ssid}${dev.ssid5 ? ` / ${dev.ssid5}` : ""}` : ""}`);
+      if (dev) {
+        const pend = m.pending && (m.pending.ssid && m.pending.ssid !== dev.ssid || m.pending.ssid5 && m.pending.ssid5 !== dev.ssid5) ? m.pending : null;
+        if (m.pending && !pend && (m.pending.ssid || m.pending.ssid5)) { m.pending = null; m.msg = { good: true, text: "The modem now reports the new WiFi name." }; }
+        fact("TR-069", `last report ${when(dev.inform) || "never"}${dev.ssid ? ` · WiFi ${dev.ssid}${dev.ssid5 ? ` / ${dev.ssid5}` : ""}` : ""}${pend ? ` → changing to ${[pend.ssid, pend.ssid5].filter(Boolean).join(" / ")} (shows here once the modem reports it)` : ""}`);
+      }
       else fact("TR-069", "not connected: WiFi can't be changed from here, reboot goes through the OLT");
       if (m.r && ont?.pppoe && lower(ont.pppoe) !== lower(m.r.username)) fact("Note", `the OLT has this ONT under ${ont.pppoe}`, { cls: "warn" });
       fact("Login", loginRow(m, ont?.model || dev?.model || ""));
@@ -201,7 +205,7 @@
         btn(m.pw ? "Hide password" : m.pwBusy ? "Opening…" : "WiFi password", async () => {
           if (m.pw) { m.pw = null; return redraw(); }
           m.pwBusy = true; redraw();
-          try { const j = await api(`/api/olt/acs/devices/${encodeURIComponent(dev.id)}/sandi-wifi`, {}); m.pw = j.data?.sandi ? j.data : { none: true }; clearTimeout(m.pwTimer); m.pwTimer = setTimeout(() => { m.pw = null; redraw(); }, 30000); }
+          try { const j = await api(`/api/olt/acs/devices/${encodeURIComponent(dev.id)}/sandi-wifi`, {}); m.pw = j.data?.sandi ? j.data : { ...(j.data || {}), none: true }; clearTimeout(m.pwTimer); m.pwTimer = setTimeout(() => { m.pw = null; redraw(); }, 30000); }
           catch (err) { m.msg = { bad: true, text: `Password not shown: ${err.message}` }; }
           m.pwBusy = false; redraw(); }, "pw");
         btn(m.form ? "Cancel" : "Change WiFi", () => { m.form = m.form ? null : { pita: dev.ssid5 ? "keduanya" : "2.4GHz", ssid: dev.ssid, ssid5: dev.ssid5, password: "" }; m.wf.armed = 0; redraw(); }, "wifi");
@@ -222,9 +226,16 @@
       { const k = kickButton(m, redraw); if (k) acts.append(k); }
       parts.push(acts);
       { const u = m.r?.username || ont?.pppoe || dev?.pppoe; if (u) parts.push(webSection(m, u, dev, redraw)); }
-      if (m.pw) { const box = el("div", "pw"); if (m.pw.none) box.append(el("span", null, "No WiFi password on record for this modem."));
-        else { box.append(el("span", null, `${m.pw.ssid ? `${m.pw.ssid} · ` : ""}${m.pw.sandi}`)); const c = el("button", "copy", "Copy"); c.type = "button"; c.onclick = () => copy(m.pw.sandi, c); box.append(c); }
-        parts.push(box, el("p", "note", "Hidden again in 30 seconds. Only give it to this modem's customer.")); }
+      if (m.pw) { // the ERP's answer: the password it last set (the modem itself never reveals it), for which network, and whose modem it is
+        const box = el("div", "pw"), net = m.pw.ssidTercatat || m.pw.ssid || m.pw.ssidModem?.ssid24 || dev?.ssid || "", who = m.pw.pelanggan?.nama || "";
+        if (m.pw.none) box.append(el("span", null, "No WiFi password on record: the modem doesn't reveal it, and none was ever set through the ERP. Set a new one with Change WiFi."));
+        else { box.append(el("span", null, `${net ? `${net} · ` : ""}${m.pw.sandi}`)); const c = el("button", "copy", "Copy"); c.type = "button"; c.onclick = () => copy(m.pw.sandi, c); box.append(c); }
+        parts.push(box);
+        if (!m.pw.none) parts.push(el("p", `note${m.pw.sandiTakPasti || m.pw.ssidBeda ? " warn" : ""}`, [
+          m.pw.sumber === "catatan-erp" || !m.pw.sumber ? "The last password set through the ERP: if the customer changed it on the modem themselves, it no longer works." : "",
+          m.pw.ssidBeda ? `It was set for ${m.pw.ssidTercatat}, but the modem's WiFi is now ${m.pw.ssidModem?.ssid24 || dev?.ssid || "another name"}.` : "",
+          m.pw.sandiTakPasti ? "The ERP isn't sure it's still current." : "", "Hidden again in 30 seconds. Only give it to this modem's customer."].filter(Boolean).join(" ")));
+        if (who && m.r?.nama && fold(who) !== fold(m.r.nama)) parts.push(el("p", "note warn", `The ERP has this modem under ${who}, not ${m.r.nama}: check the modem serial before giving the password out.`)); }
       if (m.form && dev) parts.push(wifiForm(m, dev, redraw));
       if (m.msg) parts.push(el("p", `note ${m.msg.bad ? "late" : m.msg.good ? "good" : ""}`, m.msg.text));
       m.el.replaceChildren(...parts);

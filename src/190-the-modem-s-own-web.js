@@ -139,6 +139,9 @@
         try { const j = await api(`/api/olt/acs/devices/${encodeURIComponent(dev.id)}`, body), q = j.data?.status;
           m.msg = { good: true, text: q === "queued-offline" ? "The modem isn't answering TR-069: the change waits until it reports again." : q === "queued-natbound" ? "Queued: it applies at the modem's next report (within ~5 min)." : `Sent. The modem applies it in a few seconds${body.password ? "; the customer's devices need the new password" : ""}.` };
           m.form = null; acs = null; // read the device list again next time
+          // TR-069 shows the new name only after the modem reports it: keep it on the card until then, and look again
+          m.pending = { ssid: body.ssid, ssid5: body.ssid5g, at: Date.now() };
+          for (const t of [20000, 60000, 180000]) setTimeout(() => { if (!m.pending || !m.el.isConnected) return; acs = null; acsIndex().then(redraw); }, t);
         } catch (err) { m.msg = { bad: true, text: `Not changed: ${err.message}` }; }
         redraw(); }, redraw, `${m.key}wifigo`);
       go.disabled = bad || !what; parts.push(go);
