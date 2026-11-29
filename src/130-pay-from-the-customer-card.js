@@ -24,13 +24,13 @@
         parts.push(...monthRows(row, `c${row.user}`, busy, st, redraw));
         if (open.length) {
           if (open.length > 1 || st.skipOlder) {
-            const role = myRole(), may = !role || SKIP_ROLES.includes(role), sk = el("label", "skipold"), cb = el("input"); cb.type = "checkbox"; cb.checked = !!st.skipOlder;
+            const may = maySkip(), sk = el("label", "skipold"), cb = el("input"); cb.type = "checkbox"; cb.checked = !!st.skipOlder;
             cb.disabled = busy || !may; cb.dataset.k = `c${row.user}skip`;
             cb.onchange = () => { st.skipOlder = cb.checked; st.armed = 0;
               if (!cb.checked) { const top = open.map((v) => row.invs.indexOf(v)).filter((j) => row.invs[j].on).pop(); if (top != null) row.invs.forEach((v, j) => { if (j <= top && !v.result?.ok) v.on = true; }); } // back to oldest first
               redraw(); };
             const t = el("span"); t.append(el("b", null, "Skip older months"), el("span", "sub", may ? "Pay only the months you tick, for a customer who was away or didn't use the internet. The older months stay unpaid; the note must say why (10+ letters) and the ERP logs it as [OVERRIDE tertua-dulu]."
-              : "Only a finance manager or admin can skip older months."));
+              : "Only finance, admin or NOC can skip older months (the ERP's \"Tandai Lunas walau ada tagihan lebih tua\" permission)."));
             sk.append(cb, t); parts.push(sk);
           }
           const f = el("div", "bform"); f.append(...payFields(st, busy, `c${row.user}`, redraw)); parts.push(f);
@@ -107,11 +107,11 @@
         const sum = el("div", "sum"); sum.append(el("span", null, `${found} of ${bulk.rows.length} found${open ? ` · ${open} need a look` : ""}`), el("b", null, `${ch.length} invoices · ${rupiah(total)}`));
         fields.push(...payFields(bulk, busy, "", bulkDraw)); parts.push(sum);
         if (bulk.rows.some((r) => r.state === "found" && r.invs.filter((v) => !v.result?.ok).length > 1) || bulk.skipOlder) {
-          const role = myRole(), may = !role || SKIP_ROLES.includes(role), sk = el("label", "skipold"), cb = el("input"); cb.type = "checkbox"; cb.checked = !!bulk.skipOlder;
+          const may = maySkip(), sk = el("label", "skipold"), cb = el("input"); cb.type = "checkbox"; cb.checked = !!bulk.skipOlder;
           cb.disabled = busy || !may; cb.dataset.k = "skip";
           cb.onchange = () => { bulk.skipOlder = cb.checked; bulk.armed = 0; for (const r of bulk.rows) if (r.state === "found") latestOnly(r, cb.checked); bulkDraw(); };
           const t = el("span"); t.append(el("b", null, "Latest month only"), el("span", "sub", may ? "Ticks each customer's newest month alone; you can still tick others yourself. The older months stay unpaid; the note must say why (10+ letters) and the ERP logs it as [OVERRIDE tertua-dulu]."
-            : "Only a finance manager or admin can skip older months."));
+            : "Only finance, admin or NOC can skip older months (the ERP's \"Tandai Lunas walau ada tagihan lebih tua\" permission)."));
           sk.append(cb, t); fields.push(sk);
         }
         {

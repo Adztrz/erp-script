@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.36.3
+// @version      3.37.0
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -2567,9 +2567,18 @@
     function tickMonth(row, i, on, st, redraw) { row.invs.forEach((v, j) => { if (st.skipOlder ? j === i : on ? j <= i : j >= i) v.on = on; }); st.armed = 0; redraw(); }
     // The ERP's own exception to oldest-first (Finance → Invoices, "Lunasi walau ada tagihan lebih tua"): for a customer
     // who pays only this month (away, didn't use the internet). The older months stay unpaid; the server wants a note of
-    // 10+ letters and logs it as [OVERRIDE tertua-dulu]; only finance manager / admin / super admin may.
-    const SKIP_ROLES = ["super_admin", "admin", "finance_manager"];
-    const myRole = () => { try { return String(JSON.parse(localStorage.getItem("user") || "{}").role || ""); } catch { return ""; } };
+    // 10+ letters and logs it as [OVERRIDE tertua-dulu]. Super admin, admin and finance manager always may; other roles
+    // only with the ERP's permission "Tandai Lunas walau ada tagihan lebih tua" (finance_lunasi_lewati_tertua), which NOC
+    // has by default. The ERP keeps the role's permissions on the signed-in user in localStorage, so that's read here.
+    const SKIP_ROLES = ["super_admin", "admin", "finance_manager"], SKIP_PERM = "finance_lunasi_lewati_tertua";
+    function maySkip() {
+      let u = {}; try { u = JSON.parse(localStorage.getItem("user") || "{}") || {}; } catch {}
+      const role = String(u.role || ""), p = u.permissions;
+      if (!role || SKIP_ROLES.includes(role)) return true;
+      if (Array.isArray(p)) return p.includes(SKIP_PERM);
+      if (p && typeof p === "object" && SKIP_PERM in p) return p[SKIP_PERM] === true;
+      return /^noc$/i.test(role); // the permission's default
+    }
     // the default ticks: the oldest month, or with "latest month only" the newest one alone (a guessed customer stays unticked)
     function latestOnly(row, on) {
       const open = row.invs.filter((v) => !v.result?.ok); if (row.guess || !open.length) return;
@@ -2711,13 +2720,13 @@
         parts.push(...monthRows(row, `c${row.user}`, busy, st, redraw));
         if (open.length) {
           if (open.length > 1 || st.skipOlder) {
-            const role = myRole(), may = !role || SKIP_ROLES.includes(role), sk = el("label", "skipold"), cb = el("input"); cb.type = "checkbox"; cb.checked = !!st.skipOlder;
+            const may = maySkip(), sk = el("label", "skipold"), cb = el("input"); cb.type = "checkbox"; cb.checked = !!st.skipOlder;
             cb.disabled = busy || !may; cb.dataset.k = `c${row.user}skip`;
             cb.onchange = () => { st.skipOlder = cb.checked; st.armed = 0;
               if (!cb.checked) { const top = open.map((v) => row.invs.indexOf(v)).filter((j) => row.invs[j].on).pop(); if (top != null) row.invs.forEach((v, j) => { if (j <= top && !v.result?.ok) v.on = true; }); } // back to oldest first
               redraw(); };
             const t = el("span"); t.append(el("b", null, "Skip older months"), el("span", "sub", may ? "Pay only the months you tick, for a customer who was away or didn't use the internet. The older months stay unpaid; the note must say why (10+ letters) and the ERP logs it as [OVERRIDE tertua-dulu]."
-              : "Only a finance manager or admin can skip older months."));
+              : "Only finance, admin or NOC can skip older months (the ERP's \"Tandai Lunas walau ada tagihan lebih tua\" permission)."));
             sk.append(cb, t); parts.push(sk);
           }
           const f = el("div", "bform"); f.append(...payFields(st, busy, `c${row.user}`, redraw)); parts.push(f);
@@ -2794,11 +2803,11 @@
         const sum = el("div", "sum"); sum.append(el("span", null, `${found} of ${bulk.rows.length} found${open ? ` · ${open} need a look` : ""}`), el("b", null, `${ch.length} invoices · ${rupiah(total)}`));
         fields.push(...payFields(bulk, busy, "", bulkDraw)); parts.push(sum);
         if (bulk.rows.some((r) => r.state === "found" && r.invs.filter((v) => !v.result?.ok).length > 1) || bulk.skipOlder) {
-          const role = myRole(), may = !role || SKIP_ROLES.includes(role), sk = el("label", "skipold"), cb = el("input"); cb.type = "checkbox"; cb.checked = !!bulk.skipOlder;
+          const may = maySkip(), sk = el("label", "skipold"), cb = el("input"); cb.type = "checkbox"; cb.checked = !!bulk.skipOlder;
           cb.disabled = busy || !may; cb.dataset.k = "skip";
           cb.onchange = () => { bulk.skipOlder = cb.checked; bulk.armed = 0; for (const r of bulk.rows) if (r.state === "found") latestOnly(r, cb.checked); bulkDraw(); };
           const t = el("span"); t.append(el("b", null, "Latest month only"), el("span", "sub", may ? "Ticks each customer's newest month alone; you can still tick others yourself. The older months stay unpaid; the note must say why (10+ letters) and the ERP logs it as [OVERRIDE tertua-dulu]."
-            : "Only a finance manager or admin can skip older months."));
+            : "Only finance, admin or NOC can skip older months (the ERP's \"Tandai Lunas walau ada tagihan lebih tua\" permission)."));
           sk.append(cb, t); fields.push(sk);
         }
         {
@@ -6133,7 +6142,7 @@
       if (op === "bills") {
         const row = { token: r.username, pick: r.username, state: "looking", invs: [] };
         await lookup(row); if (row.state === "found") await radius(row.invs);
-        const role = myRole(); return { ...waBill(row), methods: METHODS, today: todayIso(), maySkip: !role || SKIP_ROLES.includes(role) };
+        return { ...waBill(row), methods: METHODS, today: todayIso(), maySkip: maySkip() };
       }
       if (op === "pay") { // the months asked for, checked against what the ERP says now, under the card's rules
         const row = { token: r.username, pick: r.username, state: "looking", invs: [] };
@@ -6144,7 +6153,7 @@
         if (!METHODS.includes(a.method)) throw new Error("Unknown payment method");
         const top = row.invs.indexOf(ch[ch.length - 1]), skipped = row.invs.filter((v, j) => j < top && !v.on).length;
         if (skipped && !a.skipOlder) throw new Error("Older months are unpaid: tick them too, or skip older months with a note");
-        if (skipped && myRole() && !SKIP_ROLES.includes(myRole())) throw new Error("Only a finance manager or admin can skip older months");
+        if (skipped && !maySkip()) throw new Error("Only finance, admin or NOC can skip older months");
         if (skipped && String(a.note || "").trim().length < 10) throw new Error("Skipping older months needs a note of 10+ letters");
         if (ch.some((v) => a.recharge?.[v.no])) await radius(ch);
         for (const v of ch) v.recharge = !!a.recharge?.[v.no] && !!v.radius?.canRecharge;

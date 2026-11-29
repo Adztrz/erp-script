@@ -229,9 +229,18 @@
     function tickMonth(row, i, on, st, redraw) { row.invs.forEach((v, j) => { if (st.skipOlder ? j === i : on ? j <= i : j >= i) v.on = on; }); st.armed = 0; redraw(); }
     // The ERP's own exception to oldest-first (Finance → Invoices, "Lunasi walau ada tagihan lebih tua"): for a customer
     // who pays only this month (away, didn't use the internet). The older months stay unpaid; the server wants a note of
-    // 10+ letters and logs it as [OVERRIDE tertua-dulu]; only finance manager / admin / super admin may.
-    const SKIP_ROLES = ["super_admin", "admin", "finance_manager"];
-    const myRole = () => { try { return String(JSON.parse(localStorage.getItem("user") || "{}").role || ""); } catch { return ""; } };
+    // 10+ letters and logs it as [OVERRIDE tertua-dulu]. Super admin, admin and finance manager always may; other roles
+    // only with the ERP's permission "Tandai Lunas walau ada tagihan lebih tua" (finance_lunasi_lewati_tertua), which NOC
+    // has by default. The ERP keeps the role's permissions on the signed-in user in localStorage, so that's read here.
+    const SKIP_ROLES = ["super_admin", "admin", "finance_manager"], SKIP_PERM = "finance_lunasi_lewati_tertua";
+    function maySkip() {
+      let u = {}; try { u = JSON.parse(localStorage.getItem("user") || "{}") || {}; } catch {}
+      const role = String(u.role || ""), p = u.permissions;
+      if (!role || SKIP_ROLES.includes(role)) return true;
+      if (Array.isArray(p)) return p.includes(SKIP_PERM);
+      if (p && typeof p === "object" && SKIP_PERM in p) return p[SKIP_PERM] === true;
+      return /^noc$/i.test(role); // the permission's default
+    }
     // the default ticks: the oldest month, or with "latest month only" the newest one alone (a guessed customer stays unticked)
     function latestOnly(row, on) {
       const open = row.invs.filter((v) => !v.result?.ok); if (row.guess || !open.length) return;

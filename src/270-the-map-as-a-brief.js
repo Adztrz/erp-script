@@ -611,7 +611,7 @@
       if (op === "bills") {
         const row = { token: r.username, pick: r.username, state: "looking", invs: [] };
         await lookup(row); if (row.state === "found") await radius(row.invs);
-        const role = myRole(); return { ...waBill(row), methods: METHODS, today: todayIso(), maySkip: !role || SKIP_ROLES.includes(role) };
+        return { ...waBill(row), methods: METHODS, today: todayIso(), maySkip: maySkip() };
       }
       if (op === "pay") { // the months asked for, checked against what the ERP says now, under the card's rules
         const row = { token: r.username, pick: r.username, state: "looking", invs: [] };
@@ -622,7 +622,7 @@
         if (!METHODS.includes(a.method)) throw new Error("Unknown payment method");
         const top = row.invs.indexOf(ch[ch.length - 1]), skipped = row.invs.filter((v, j) => j < top && !v.on).length;
         if (skipped && !a.skipOlder) throw new Error("Older months are unpaid: tick them too, or skip older months with a note");
-        if (skipped && myRole() && !SKIP_ROLES.includes(myRole())) throw new Error("Only a finance manager or admin can skip older months");
+        if (skipped && !maySkip()) throw new Error("Only finance, admin or NOC can skip older months");
         if (skipped && String(a.note || "").trim().length < 10) throw new Error("Skipping older months needs a note of 10+ letters");
         if (ch.some((v) => a.recharge?.[v.no])) await radius(ch);
         for (const v of ch) v.recharge = !!a.recharge?.[v.no] && !!v.radius?.canRecharge;
