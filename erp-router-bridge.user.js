@@ -2,7 +2,7 @@
 // @name         ERP — router bridge for the Dock's Remote
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/bridge.png
-// @version      1.2.0
+// @version      1.3.0
 // @description  Lets the ERP Dock's Remote open a customer's modem page without the ERP: a temporary port on the RO itself (RouterOS 7 REST), only for your own IP, removed by the router after 30 minutes. Router logins stay in Tampermonkey's storage, which the ERP page can't read.
 // @match        https://*/*
 // @run-at       document-start
@@ -133,17 +133,35 @@
     return true;
   }
 
+  // ---- the PC helper (router-helper/erp-router-helper.mjs): the RouterOS API over the NOC WireGuard with an existing
+  // login, which a browser can't speak. When its key is saved here, status, find, open and close go to it first. ----
+  const HELPER = "http://127.0.0.1:8737";
+  function helper(op, body) {
+    const key = GM_getValue("helperKey", ""); if (!key) return Promise.resolve(undefined);
+    return new Promise((ok, no) => GM_xmlhttpRequest({ method: "POST", url: `${HELPER}/${op}`, timeout: op === "find" ? 120000 : 30000, headers: { "X-Helper-Key": key, "Content-Type": "application/json" },
+      data: JSON.stringify(body || {}),
+      onload: (r) => { let j = null; try { j = JSON.parse(r.responseText); } catch { /* not the helper */ }
+        if (j?.ok) return ok(j.data); no(Object.assign(new Error(j?.error || `helper: HTTP ${r.status}`), { code: j?.code })); },
+      onerror: () => ok(undefined), ontimeout: () => no(new Error("the PC helper didn't answer in time")) })); // not running: fall back to the bridge's own list
+  }
+  GM_registerMenuCommand("Router bridge: use the PC helper", () => {
+    const k = prompt("Bridge key the PC helper printed at setup (blank to stop using the helper):", ""); if (k == null) return;
+    GM_setValue("helperKey", k.trim());
+  });
+
   // ---- talking with the Dock: only status, setup, open and close; the router commands are built here ----
   window.addEventListener("message", async (e) => {
     // Tampermonkey runs this in a sandbox whose window isn't the page's, so the sender is checked by origin
     const d = e.data; if (d?.erpBridge !== "req" || e.origin !== location.origin) return;
     const reply = (ok, data) => window.postMessage({ erpBridge: "res", id: d.id, ok, ...(ok ? { data } : { error: data?.message || String(data), code: data?.code }) }, "*");
     try {
-      if (d.op === "status") return reply(true, { version: 2, ros: list().map((c) => ({ name: c.name, nas: c.nas, wg: /^10\.99\.98\./.test(c.host) })) });
+      if (d.op === "status") { const h = await helper("status").catch(() => undefined); const own = list().map((c) => ({ name: c.name, nas: c.nas, wg: /^10\.99\.98\./.test(c.host) }));
+        return reply(true, { version: 3, helper: !!h, ros: [...(h?.ros || []), ...own] }); }
       if (d.op === "setup") { const c = setup(d.ro || ""); return reply(true, c ? { name: c.name } : null); }
-      if (d.op === "discover") return reply(true, await discover());
-      if (d.op === "open") return reply(true, await open(d));
-      if (d.op === "close") return reply(true, await close(d));
+      if (d.op === "discover") { const h = await helper("find"); return reply(true, h !== undefined ? h : await discover()); }
+      if (d.op === "open") { const h = await helper("open", { ro: d.ro, nas: d.nas, modemIp: d.modemIp, minutes: d.minutes, tag: d.tag }).catch((e) => { if (e.code === "noro" && find(d.ro, d.nas)) return undefined; throw e; });
+        return reply(true, h !== undefined ? { ...h, viaHelper: true } : await open(d)); }
+      if (d.op === "close") { if (d.handle?.viaHelper || GM_getValue("helperKey", "")) { const h = await helper("close", { handle: d.handle }).catch(() => undefined); if (h !== undefined) return reply(true, h); } return reply(true, await close(d)); }
       reply(false, new Error("unknown request"));
     } catch (err) { reply(false, err); }
   });
