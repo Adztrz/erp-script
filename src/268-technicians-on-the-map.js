@@ -23,16 +23,31 @@
         tekAt = Date.now(); return tekList;
       })().finally(() => { tekLoading = null; }));
     }
+    const techShort = (n) => { const w = titleCase(String(n || "").trim()).split(/\s+/); return (w[0]?.length <= 3 && w[1] ? `${w[0]} ${w[1]}` : w[0] || "").slice(0, 14); };
+    // the card's "Nearest now": the closest technicians by their last position, those seen in the last 2 hours first
+    function nearestTech(r, box) {
+      const lat = Number(r.lat), lng = Number(r.lng); if (!lat || !lng || !techOn()) return;
+      const draw = (list) => {
+        const all = list.map((t) => ({ t, d: metres({ lat, lng }, t.p), age: Date.now() - t.seen })).sort((a, b) => a.d - b.d);
+        const recent = all.filter((x) => x.age < 2 * 3600000), pick = (recent.length ? recent : all).slice(0, 3); if (!pick.length) return box.replaceChildren();
+        const head = el("div", "eyebrow"); head.style.margin = "10px 0 6px"; head.append("Nearest now", el("b", null, recent.length ? " · seen in the last 2 hours" : " · none seen in 2 hours, last known"));
+        box.replaceChildren(head, ...pick.map(({ t, d, age }) => { const row = el("div", "team");
+          row.append(el("span", `tag k-tech${age < 15 * 60000 ? " live" : ""}`, far(d)), el("b", null, titleCase(t.name)), el("span", "sub", `${t.role} · ${techAge(age)}`)); return row; }));
+      };
+      if (tekList) draw(tekList); techList().then(draw).catch(() => {});
+    }
     const techAge = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 1 ? "baru saja" : m < 60 ? `${m} mnt lalu` : `${Math.round(m / 60)} jam lalu`; };
     const far = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace(".", ",")} km`);
     // the layer: `at` places a {lat,lng} in the map's pixels, `from` (optional) is the customer, `tip` the map's tooltip
     function techLayer(box, at, w, h, tip, from) {
-      const layer = el("div", "tekList"); layer.hidden = !techOn();
+      const layer = el("div", "techlayer"); layer.hidden = !techOn();
       const fill = (list) => {
-        const out = [];
-        for (const t of list) { const [x, y] = at(t.p); if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue;
+        const out = [], inView = list.map((t) => [t, at(t.p)]).filter(([, [x, y]]) => x > -20 && y > -20 && x < w + 20 && y < h + 20);
+        const crowded = inView.length > 40; // then only those seen in the last 2 hours keep their name on show
+        for (const [t, [x, y]] of inView) {
           const age = Date.now() - t.seen, d = el("span", `tech${age < 15 * 60000 ? " live" : age < 2 * 3600000 ? " recent" : " old"}`);
-          d.style.left = `${x}px`; d.style.top = `${y}px`;
+          d.style.left = `${x}px`; d.style.top = `${y}px`; d.append(el("i", "dia"));
+          if (!crowded || age < 2 * 3600000) d.append(el("span", "tname", techShort(t.name)));
           const label = `${t.name} · ${t.role} · ${techAge(age)}${from ? ` · ${far(metres(from, t.p))} dari pelanggan` : ""}`; d.setAttribute("aria-label", label); d.title = "";
           d.onmouseenter = () => { tip.textContent = label; tip.style.left = d.style.left; tip.style.top = d.style.top; tip.classList.toggle("low", y < 34); tip.hidden = false; };
           d.onmouseleave = () => { tip.hidden = true; };

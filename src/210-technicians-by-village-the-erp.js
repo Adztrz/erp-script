@@ -74,6 +74,7 @@
     const titleCase = (x) => String(x).toLowerCase().replace(/(^|[\s(])[^\s(]/g, (c) => c.toUpperCase()); // "Tim Bandar 1 (Hendri)"
     function techBox(r) {
       const box = el("div", "techs rise"); box.style.setProperty("--i", "2");
+      const near = el("div", "nearest"); nearestTech(r, near);
       const fill = () => {
         const head = el("div", "eyebrow"); head.style.margin = "0 0 6px"; head.append("Technicians", el("b", null, r.desa ? ` · ${titleCase(r.desa)}` : ""));
         const { teams, how } = guessTeams(r);
@@ -82,7 +83,7 @@
           const names = t.members.map((m) => (m.lead ? `${titleCase(m.n)} (lead)` : titleCase(m.n))).join(", ");
           row.append(el("span", `tag k-${kind}`, /* not "field": that is the input style */ { field: "Field", area: "Area head", backbone: "Backbone", office: "Office" }[kind]), el("b", null, t.name === "Tanpa tim" ? "Placed individually (no team)" : t.name), el("span", "sub", names || "no members"));
           return row; });
-        box.replaceChildren(head, ...(how ? [el("p", "note warn", how)] : []), ...rows);
+        box.replaceChildren(head, ...(how ? [el("p", "note warn", how)] : []), ...rows, near);
       };
       if (techMap) fill(); else { box.append(el("p", "note ld", "Finding this area's technicians…")); techIndex().then(fill).catch((e) => box.replaceChildren(el("p", "note late", `Technician map not read: ${e.message}`))); }
       return box;

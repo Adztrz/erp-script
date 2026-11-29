@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.40.0
+// @version      3.41.0
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -2095,13 +2095,16 @@
       .erp-dock .mdot:hover, .erp-dock .mdot.hl { transform: scale(1.6); z-index: 2; box-shadow: 0 0 0 3px rgba(233,225,220,.75); }
       .erp-dock .mdot.me { width: 15px; height: 15px; margin: -7.5px 0 0 -7.5px; background: var(--bone); border: 2.5px solid var(--canvas); box-shadow: 0 0 0 2px var(--bone); pointer-events: none; animation: none; z-index: 1; }
       @keyframes erp-dock-pop { from { transform: scale(0); opacity: 0; } }
-      .erp-dock .map .techs { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
-      .erp-dock .map .tech { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; transform: rotate(45deg); border-radius: 2px; background: #4fb3ff; border: 2px solid var(--canvas); box-shadow: 0 0 0 1px #4fb3ff; pointer-events: auto; cursor: default; transition: transform .15s; }
-      .erp-dock .map .tech:hover { transform: rotate(45deg) scale(1.35); }
-      .erp-dock .map .tech.live::after { content: ""; position: absolute; inset: -6px; border-radius: 3px; border: 1.5px solid #4fb3ff; opacity: 0; animation: tech-ping 2.4s ease-out infinite; }
-      .erp-dock .map .tech.recent { opacity: .7; } .erp-dock .map .tech.old { opacity: .4; background: #8fb9d6; box-shadow: none; }
+      .erp-dock .map .techlayer { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+      .erp-dock .map .tech { position: absolute; width: 0; height: 0; pointer-events: none; }
+      .erp-dock .map .tech .dia { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; transform: rotate(45deg); border-radius: 2px; background: #4fb3ff; border: 2px solid var(--canvas); box-shadow: 0 0 0 1px #4fb3ff; pointer-events: auto; transition: transform .15s; }
+      .erp-dock .map .tech:hover .dia { transform: rotate(45deg) scale(1.35); }
+      .erp-dock .map .tech.live .dia::after { content: ""; position: absolute; inset: -6px; border-radius: 3px; border: 1.5px solid #4fb3ff; opacity: 0; animation: tech-ping 2.4s ease-out infinite; }
+      .erp-dock .map .tech .tname { position: absolute; left: 0; top: 9px; transform: translateX(-50%); white-space: nowrap; padding: 0 4px; border-radius: 3px; font: 600 10.5px/15px var(--sans, system-ui); color: #cfe9ff; background: rgba(7, 12, 18, .72); pointer-events: none; }
+      .erp-dock .map .tech.recent { opacity: .75; } .erp-dock .map .tech.old { opacity: .45; } .erp-dock .map .tech.old .dia { background: #8fb9d6; box-shadow: none; }
       @keyframes tech-ping { 0% { opacity: .8; transform: scale(.6); } 100% { opacity: 0; transform: scale(1.6); } }
-      @media (prefers-reduced-motion: reduce) { .erp-dock .map .tech.live::after { animation: none; } }
+      @media (prefers-reduced-motion: reduce) { .erp-dock .map .tech.live .dia::after { animation: none; } }
+      .erp-dock .techs .tag.k-tech { background: rgba(79, 179, 255, .16); color: #9fd3ff; } .erp-dock .techs .tag.k-tech.live { background: #4fb3ff; color: #06121c; }
       .erp-dock .map .tip { position: absolute; z-index: 3; transform: translate(-50%, calc(-100% - 12px)); max-width: 80%; padding: 4px 8px; border-radius: 6px; background: var(--card);
         color: var(--paper); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; box-shadow: inset 0 0 0 1px var(--edge), 0 4px 10px rgba(0,0,0,.4); }
       .erp-dock .map .tip.low { transform: translate(-50%, 14px); }
@@ -4253,6 +4256,7 @@
     const titleCase = (x) => String(x).toLowerCase().replace(/(^|[\s(])[^\s(]/g, (c) => c.toUpperCase()); // "Tim Bandar 1 (Hendri)"
     function techBox(r) {
       const box = el("div", "techs rise"); box.style.setProperty("--i", "2");
+      const near = el("div", "nearest"); nearestTech(r, near);
       const fill = () => {
         const head = el("div", "eyebrow"); head.style.margin = "0 0 6px"; head.append("Technicians", el("b", null, r.desa ? ` · ${titleCase(r.desa)}` : ""));
         const { teams, how } = guessTeams(r);
@@ -4261,7 +4265,7 @@
           const names = t.members.map((m) => (m.lead ? `${titleCase(m.n)} (lead)` : titleCase(m.n))).join(", ");
           row.append(el("span", `tag k-${kind}`, /* not "field": that is the input style */ { field: "Field", area: "Area head", backbone: "Backbone", office: "Office" }[kind]), el("b", null, t.name === "Tanpa tim" ? "Placed individually (no team)" : t.name), el("span", "sub", names || "no members"));
           return row; });
-        box.replaceChildren(head, ...(how ? [el("p", "note warn", how)] : []), ...rows);
+        box.replaceChildren(head, ...(how ? [el("p", "note warn", how)] : []), ...rows, near);
       };
       if (techMap) fill(); else { box.append(el("p", "note ld", "Finding this area's technicians…")); techIndex().then(fill).catch((e) => box.replaceChildren(el("p", "note late", `Technician map not read: ${e.message}`))); }
       return box;
@@ -5610,16 +5614,31 @@
         tekAt = Date.now(); return tekList;
       })().finally(() => { tekLoading = null; }));
     }
+    const techShort = (n) => { const w = titleCase(String(n || "").trim()).split(/\s+/); return (w[0]?.length <= 3 && w[1] ? `${w[0]} ${w[1]}` : w[0] || "").slice(0, 14); };
+    // the card's "Nearest now": the closest technicians by their last position, those seen in the last 2 hours first
+    function nearestTech(r, box) {
+      const lat = Number(r.lat), lng = Number(r.lng); if (!lat || !lng || !techOn()) return;
+      const draw = (list) => {
+        const all = list.map((t) => ({ t, d: metres({ lat, lng }, t.p), age: Date.now() - t.seen })).sort((a, b) => a.d - b.d);
+        const recent = all.filter((x) => x.age < 2 * 3600000), pick = (recent.length ? recent : all).slice(0, 3); if (!pick.length) return box.replaceChildren();
+        const head = el("div", "eyebrow"); head.style.margin = "10px 0 6px"; head.append("Nearest now", el("b", null, recent.length ? " · seen in the last 2 hours" : " · none seen in 2 hours, last known"));
+        box.replaceChildren(head, ...pick.map(({ t, d, age }) => { const row = el("div", "team");
+          row.append(el("span", `tag k-tech${age < 15 * 60000 ? " live" : ""}`, far(d)), el("b", null, titleCase(t.name)), el("span", "sub", `${t.role} · ${techAge(age)}`)); return row; }));
+      };
+      if (tekList) draw(tekList); techList().then(draw).catch(() => {});
+    }
     const techAge = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 1 ? "baru saja" : m < 60 ? `${m} mnt lalu` : `${Math.round(m / 60)} jam lalu`; };
     const far = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace(".", ",")} km`);
     // the layer: `at` places a {lat,lng} in the map's pixels, `from` (optional) is the customer, `tip` the map's tooltip
     function techLayer(box, at, w, h, tip, from) {
-      const layer = el("div", "tekList"); layer.hidden = !techOn();
+      const layer = el("div", "techlayer"); layer.hidden = !techOn();
       const fill = (list) => {
-        const out = [];
-        for (const t of list) { const [x, y] = at(t.p); if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue;
+        const out = [], inView = list.map((t) => [t, at(t.p)]).filter(([, [x, y]]) => x > -20 && y > -20 && x < w + 20 && y < h + 20);
+        const crowded = inView.length > 40; // then only those seen in the last 2 hours keep their name on show
+        for (const [t, [x, y]] of inView) {
           const age = Date.now() - t.seen, d = el("span", `tech${age < 15 * 60000 ? " live" : age < 2 * 3600000 ? " recent" : " old"}`);
-          d.style.left = `${x}px`; d.style.top = `${y}px`;
+          d.style.left = `${x}px`; d.style.top = `${y}px`; d.append(el("i", "dia"));
+          if (!crowded || age < 2 * 3600000) d.append(el("span", "tname", techShort(t.name)));
           const label = `${t.name} · ${t.role} · ${techAge(age)}${from ? ` · ${far(metres(from, t.p))} dari pelanggan` : ""}`; d.setAttribute("aria-label", label); d.title = "";
           d.onmouseenter = () => { tip.textContent = label; tip.style.left = d.style.left; tip.style.top = d.style.top; tip.classList.toggle("low", y < 34); tip.hidden = false; };
           d.onmouseleave = () => { tip.hidden = true; };

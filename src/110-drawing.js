@@ -231,13 +231,16 @@
       .erp-dock .mdot:hover, .erp-dock .mdot.hl { transform: scale(1.6); z-index: 2; box-shadow: 0 0 0 3px rgba(233,225,220,.75); }
       .erp-dock .mdot.me { width: 15px; height: 15px; margin: -7.5px 0 0 -7.5px; background: var(--bone); border: 2.5px solid var(--canvas); box-shadow: 0 0 0 2px var(--bone); pointer-events: none; animation: none; z-index: 1; }
       @keyframes erp-dock-pop { from { transform: scale(0); opacity: 0; } }
-      .erp-dock .map .techs { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
-      .erp-dock .map .tech { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; transform: rotate(45deg); border-radius: 2px; background: #4fb3ff; border: 2px solid var(--canvas); box-shadow: 0 0 0 1px #4fb3ff; pointer-events: auto; cursor: default; transition: transform .15s; }
-      .erp-dock .map .tech:hover { transform: rotate(45deg) scale(1.35); }
-      .erp-dock .map .tech.live::after { content: ""; position: absolute; inset: -6px; border-radius: 3px; border: 1.5px solid #4fb3ff; opacity: 0; animation: tech-ping 2.4s ease-out infinite; }
-      .erp-dock .map .tech.recent { opacity: .7; } .erp-dock .map .tech.old { opacity: .4; background: #8fb9d6; box-shadow: none; }
+      .erp-dock .map .techlayer { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+      .erp-dock .map .tech { position: absolute; width: 0; height: 0; pointer-events: none; }
+      .erp-dock .map .tech .dia { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; transform: rotate(45deg); border-radius: 2px; background: #4fb3ff; border: 2px solid var(--canvas); box-shadow: 0 0 0 1px #4fb3ff; pointer-events: auto; transition: transform .15s; }
+      .erp-dock .map .tech:hover .dia { transform: rotate(45deg) scale(1.35); }
+      .erp-dock .map .tech.live .dia::after { content: ""; position: absolute; inset: -6px; border-radius: 3px; border: 1.5px solid #4fb3ff; opacity: 0; animation: tech-ping 2.4s ease-out infinite; }
+      .erp-dock .map .tech .tname { position: absolute; left: 0; top: 9px; transform: translateX(-50%); white-space: nowrap; padding: 0 4px; border-radius: 3px; font: 600 10.5px/15px var(--sans, system-ui); color: #cfe9ff; background: rgba(7, 12, 18, .72); pointer-events: none; }
+      .erp-dock .map .tech.recent { opacity: .75; } .erp-dock .map .tech.old { opacity: .45; } .erp-dock .map .tech.old .dia { background: #8fb9d6; box-shadow: none; }
       @keyframes tech-ping { 0% { opacity: .8; transform: scale(.6); } 100% { opacity: 0; transform: scale(1.6); } }
-      @media (prefers-reduced-motion: reduce) { .erp-dock .map .tech.live::after { animation: none; } }
+      @media (prefers-reduced-motion: reduce) { .erp-dock .map .tech.live .dia::after { animation: none; } }
+      .erp-dock .techs .tag.k-tech { background: rgba(79, 179, 255, .16); color: #9fd3ff; } .erp-dock .techs .tag.k-tech.live { background: #4fb3ff; color: #06121c; }
       .erp-dock .map .tip { position: absolute; z-index: 3; transform: translate(-50%, calc(-100% - 12px)); max-width: 80%; padding: 4px 8px; border-radius: 6px; background: var(--card);
         color: var(--paper); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; box-shadow: inset 0 0 0 1px var(--edge), 0 4px 10px rgba(0,0,0,.4); }
       .erp-dock .map .tip.low { transform: translate(-50%, 14px); }
