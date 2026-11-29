@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.39.0
+// @version      3.40.0
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -2095,6 +2095,13 @@
       .erp-dock .mdot:hover, .erp-dock .mdot.hl { transform: scale(1.6); z-index: 2; box-shadow: 0 0 0 3px rgba(233,225,220,.75); }
       .erp-dock .mdot.me { width: 15px; height: 15px; margin: -7.5px 0 0 -7.5px; background: var(--bone); border: 2.5px solid var(--canvas); box-shadow: 0 0 0 2px var(--bone); pointer-events: none; animation: none; z-index: 1; }
       @keyframes erp-dock-pop { from { transform: scale(0); opacity: 0; } }
+      .erp-dock .map .techs { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+      .erp-dock .map .tech { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; transform: rotate(45deg); border-radius: 2px; background: #4fb3ff; border: 2px solid var(--canvas); box-shadow: 0 0 0 1px #4fb3ff; pointer-events: auto; cursor: default; transition: transform .15s; }
+      .erp-dock .map .tech:hover { transform: rotate(45deg) scale(1.35); }
+      .erp-dock .map .tech.live::after { content: ""; position: absolute; inset: -6px; border-radius: 3px; border: 1.5px solid #4fb3ff; opacity: 0; animation: tech-ping 2.4s ease-out infinite; }
+      .erp-dock .map .tech.recent { opacity: .7; } .erp-dock .map .tech.old { opacity: .4; background: #8fb9d6; box-shadow: none; }
+      @keyframes tech-ping { 0% { opacity: .8; transform: scale(.6); } 100% { opacity: 0; transform: scale(1.6); } }
+      @media (prefers-reduced-motion: reduce) { .erp-dock .map .tech.live::after { animation: none; } }
       .erp-dock .map .tip { position: absolute; z-index: 3; transform: translate(-50%, calc(-100% - 12px)); max-width: 80%; padding: 4px 8px; border-radius: 6px; background: var(--card);
         color: var(--paper); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; box-shadow: inset 0 0 0 1px var(--edge), 0 4px 10px rgba(0,0,0,.4); }
       .erp-dock .map .tip.low { transform: translate(-50%, 14px); }
@@ -5319,14 +5326,15 @@
       const zoom = el("div", "zoom"), full = box.classList.contains("full"), fs = el("button", null, full ? "⤡" : "⤢"); fs.type = "button"; fs.title = full ? "Back (F or Esc)" : "Full screen (F)"; fs.onclick = () => toggleFull(box); zoom.append(fs);
       for (const [t, dz, label] of [["+", 1, "Zoom in"], ["−", -1, "Zoom out"]]) { const bt = el("button", null, t); bt.type = "button"; bt.setAttribute("aria-label", label);
         bt.disabled = (dz > 0 && z >= T.max) || (dz < 0 && z <= 8); bt.onclick = () => { box.zoom = (box.zoom || 0) + dz; box.redraw(); }; zoom.append(bt); }
-      zoom.append(recentre(box), rxButton(box), baseButton(box, kind), spkButton(box), shareButton(box));
+      zoom.append(recentre(box), rxButton(box), baseButton(box, kind), techButton(box), spkButton(box), shareButton(box));
       box.classList.toggle("sat", kind === "sat"); box.classList.toggle("carto", carto);
       const mpp = 156543.03392 * Math.cos(mid.lat * Math.PI / 180) / 2 ** z;
       const bar = replayBar(box);
       const scene = briefScene({ pts: kinds, at: (p) => { const [x, y] = proj(p, z); return [x - left, y - top]; }, mpp, w, h, about: { ...about, replay: rp, bar: !!bar } });
       box.scene = scene;
       const tags = rxTags(near.map(([z0, [px, py]]) => [z0.c, px - left, py - top]), new Set(scene.labels.map((l) => l.c)));
-      mapLayers(box, [tiles, ...briefUnder(scene), ...(paint ? [paint] : []), ...(paint?.ring ? [paint.ring] : []), ...dots, ...tags, ...briefOver(scene), ...spkLayer(box, scene), tip, zoom, el("span", "attr", T.attr)]);
+      const tl = techLayer(box, (p) => { const [x, y] = proj(p, z); return [x - left, y - top]; }, w, h, tip);
+      mapLayers(box, [tiles, ...briefUnder(scene), ...(paint ? [paint] : []), ...(paint?.ring ? [paint.ring] : []), ...dots, ...tags, tl, ...briefOver(scene), ...spkLayer(box, scene), tip, zoom, el("span", "attr", T.attr)]);
       if (bar) box.querySelector(".brief").append(bar);
       swapTiles(box, tiles, { z, kind: carto ? "carto" : kind, left, top, id: `area:${box.dataset.what}` });
     }
@@ -5376,7 +5384,7 @@
       fs.setAttribute("aria-label", full ? "Leave full screen" : "Full screen"); fs.onclick = () => toggleFull(box); zoom.append(fs);
       for (const [t, dz, label] of [["+", 1, "Zoom in"], ["−", -1, "Zoom out"]]) { const b = el("button", null, t); b.type = "button"; b.setAttribute("aria-label", label);
         b.disabled = (dz > 0 && z >= T.max) || (dz < 0 && z <= 10); b.onclick = () => { view.zoom = (view.zoom || 0) + dz; tileMap(box, r, n, radius, rows); }; zoom.append(b); }
-      zoom.append(recentre(box), rxButton(box), baseButton(box, kind), shareButton(box));
+      zoom.append(recentre(box), rxButton(box), baseButton(box, kind), techButton(box), shareButton(box));
       // full screen hides the card's radius buttons, so the map gets its own (the card follows)
       if (full) for (const m of RADII) {
         const b = el("button", `bm rad${m === 100 ? " first" : ""}${radius === m ? " on" : ""}`, m < 1000 ? String(m) : `${m / 1000}k`); b.type = "button"; b.setAttribute("aria-pressed", String(radius === m));
@@ -5395,7 +5403,8 @@
       const named = new Set(scene.labels.map((l) => l.c)), short = (ms) => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}j` : `${Math.round(m / 1440)}h`; };
       const ages = n.list.filter((x) => DOWN.has(x.k) && x.t && !named.has(x.r)).slice(0, 150).map((x) => { const [px, py] = world(x.p), t = el("span", `mrx age ${ageOf(x.t)}`, short(Date.now() - x.t));
         t.style.left = `${px - left}px`; t.style.top = `${py - top}px`; t.title = `Mati ${lama(Date.now() - x.t)}`; return t; });
-      mapLayers(box, [tiles, ring(0.5, "half"), ring(1, ""), ...briefUnder(scene), ...dots, ...tags, ...ages, me, ...briefOver(scene), tip, zoom, el("span", "attr", T.attr)]);
+      const tl = techLayer(box, at, w, h, tip, n.c);
+      mapLayers(box, [tiles, ring(0.5, "half"), ring(1, ""), ...briefUnder(scene), ...dots, ...tags, ...ages, me, tl, ...briefOver(scene), tip, zoom, el("span", "attr", T.attr)]);
       swapTiles(box, tiles, { z, kind: carto ? "carto" : kind, left, top, id: `near:${r.username}` });
     }
     // Drag a map to pan it: the picture follows the pointer, and every ~100 px (and on release) the tiles are drawn
@@ -5576,6 +5585,60 @@
       inboxBox?.remove(); inboxBox = inboxAnswer(r); head.before(inboxBox);
     }
     setInterval(() => { if (document.visibilityState === "visible") inboxTick().catch(() => {}); }, 1000);
+    // ---- Technicians on the map: where the field team is now ----
+    // The ERP's app reports each employee's position (liveEmployeeLocations in Firestore: name, position, a GeoPoint and
+    // when it was last seen). The technical staff (Teknisi Lapangan, Kepala/Anggota Regu, KorCam Teknis, Kepala Teknis,
+    // Feeder Backbone) seen in the last 12 hours show on the card's map and the area maps as small blue diamonds: solid
+    // when seen in the last 15 minutes, fainter the longer ago. Hover shows who, how long ago and how far from the
+    // customer. "Tek" on the map turns them on or off; while on, they're read again every minute and moved in place.
+    const TECH_ON = "erpDock.techOn", TECH_ROLE = /teknis|teknisi|regu|backbone|fe+der/i, TECH_KEEP = 12 * 3600000;
+    let tekList = null, tekAt = 0, tekLoading = null, tekDb = null;
+    const techOn = () => ls.get(TECH_ON, true);
+    const fsVal = (v) => v == null ? null : "geoPointValue" in v ? { lat: v.geoPointValue.latitude, lng: v.geoPointValue.longitude }
+      : "timestampValue" in v ? Date.parse(v.timestampValue) : fromFs(v);
+    function techList() {
+      if (tekList && Date.now() - tekAt < 55000) return Promise.resolve(tekList);
+      return (tekLoading ||= (async () => {
+        const db = (tekDb ||= fsDb() || ls.get("erpDock.fsDb", null)); if (!db) throw new Error("Firestore not seen yet");
+        ls.set("erpDock.fsDb", db);
+        const since = new Date(Date.now() - TECH_KEEP).toISOString();
+        const rows = await fsCall(`${db}/documents:runQuery`, { structuredQuery: { from: [{ collectionId: "liveEmployeeLocations" }],
+          where: { fieldFilter: { field: { fieldPath: "lastSeen" }, op: "GREATER_THAN", value: { timestampValue: since } } }, limit: 2000 } });
+        tekList = rows.filter((r) => r.document).map((r) => { const f = r.document.fields || {}, g = (k) => fsVal(f[k]);
+          return { id: r.document.name.split("/").pop(), name: g("employeeName") || "", role: g("position") || g("role") || "", p: g("coordinates"), seen: g("lastSeen") || 0 }; })
+          .filter((t) => t.p && Number.isFinite(t.p.lat) && Math.abs(t.p.lat) > 0.1 && TECH_ROLE.test(t.role) && !/logistik/i.test(t.role));
+        tekAt = Date.now(); return tekList;
+      })().finally(() => { tekLoading = null; }));
+    }
+    const techAge = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 1 ? "baru saja" : m < 60 ? `${m} mnt lalu` : `${Math.round(m / 60)} jam lalu`; };
+    const far = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace(".", ",")} km`);
+    // the layer: `at` places a {lat,lng} in the map's pixels, `from` (optional) is the customer, `tip` the map's tooltip
+    function techLayer(box, at, w, h, tip, from) {
+      const layer = el("div", "tekList"); layer.hidden = !techOn();
+      const fill = (list) => {
+        const out = [];
+        for (const t of list) { const [x, y] = at(t.p); if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue;
+          const age = Date.now() - t.seen, d = el("span", `tech${age < 15 * 60000 ? " live" : age < 2 * 3600000 ? " recent" : " old"}`);
+          d.style.left = `${x}px`; d.style.top = `${y}px`;
+          const label = `${t.name} · ${t.role} · ${techAge(age)}${from ? ` · ${far(metres(from, t.p))} dari pelanggan` : ""}`; d.setAttribute("aria-label", label); d.title = "";
+          d.onmouseenter = () => { tip.textContent = label; tip.style.left = d.style.left; tip.style.top = d.style.top; tip.classList.toggle("low", y < 34); tip.hidden = false; };
+          d.onmouseleave = () => { tip.hidden = true; };
+          out.push(d); }
+        layer.replaceChildren(...out);
+      };
+      box.techPaint = () => { if (!techOn()) { layer.hidden = true; return; } layer.hidden = false; techList().then((l) => { if (layer.isConnected || !box.isConnected) fill(l); }).catch(() => {}); };
+      if (techOn()) { if (tekList) fill(tekList); box.techPaint(); }
+      return layer;
+    }
+    function techButton(box) {
+      const on = techOn(), b = el("button", `bm${on ? " on" : ""}`, "Tek"); b.type = "button"; b.setAttribute("aria-pressed", String(on));
+      b.title = on ? "Hide technicians" : "Show technicians (where the field team is now)";
+      b.onclick = () => { ls.set(TECH_ON, !on); box.redraw?.(); }; return b;
+    }
+    // while a map with technicians is on screen, read them again every minute and move them in place
+    setInterval(() => { if (!techOn() || document.hidden) return;
+      const maps = [...document.querySelectorAll(".erp-dock .map, .erp-dock-full .map")].filter((m) => m.techPaint); if (!maps.length) return;
+      tekList = null; for (const m of maps) m.techPaint(); }, 60000);
     // ---- the map as a brief for a technician ----
     // What's wrong, where, and how bad, readable on the map itself and in the picture it shares: a strip with the
     // severity and the counts, a legend, the problem customers named, labelled rings and a scale bar, the network boxes
