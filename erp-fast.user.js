@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.37.0
+// @version      3.37.1
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -3684,6 +3684,15 @@
     let bridgeInfo = null; // { ros: [{ name, nas }] } once the bridge answered; null when it isn't installed
     const bridgeKnows = (ro, nas) => !!bridgeInfo?.ros.some((c) => (nas && c.nas === nas) || fold(nameNorm(c.name)).split(/[\s-]/)[0] === fold(nameNorm(ro || "")).split(/[\s-]/)[0]);
     const bridgeStatus = () => bridge("status", {}, 700).then((x) => (bridgeInfo = x)).catch(() => (bridgeInfo = null));
+    // The ERP opens modems only inside one address range (172.16.0.0/13 in Nov 2026) and refuses others with HTTP 422
+    // "di luar rentang". That's the server's rule, so the Dock only says it plainly: which address, which range, and
+    // what still works (the network team widening the range, or the router bridge, which doesn't go through the ERP).
+    function remoteErr(err, s) {
+      const msg = String(err?.message || err || ""), range = /di luar rentang[^(]*\(([\d./]+)\)/i.exec(msg)?.[1];
+      if (!range) return null;
+      const ro = (s && (realRo(s) || s.ro)) || "this RO", at = s?.addr ? ` (${s.addr})` : "";
+      return `the ERP won't open this modem: its address${at} is outside the only range the ERP allows (${range}), because ${ro} gives its customers addresses from another pool. The network team can add that pool to the ERP's Remote range; until then the router bridge opens it without the ERP${bridgeInfo ? ` (Set up ${ro} under Web page)` : " (a second userscript)"}.`;
+    }
     async function remoteOwn(m, r, s, win, copied) { // true when the bridge handled it (opened, or failed with a reason)
       if (!(await bridgeStatus())) return false;
       m.msg = { text: "Remote: opening a port on the RO through the router bridge…" }; modemDraw(m);
@@ -3748,7 +3757,7 @@
         // the ERP's "from anywhere" address is often inside the NOC WireGuard (10.99.98.x), so it opens only on a PC on it
         const inner = innerUrl(w.tunnel?.url) && !w.tunnel?.pub;
         m.msg = { good: !inner, text: `Remote: opened through the ERP's 5-minute access${w.tunnel?.pub ? ` on ${w.tunnel.ro || "the RO"}'s public address, so it loads from any network` : ""}${w.keep ? ", kept open while this tab is" : ""}.${inner ? ` Its address (${w.tunnel.url}) is inside the NOC WireGuard, so it only loads on a PC connected to it. Add ${w.tunnel.ro || "the RO"}'s public address under Web page to open it from anywhere.` : ""}${copied}` };
-      } catch (err) { win?.close(); m.msg = { bad: true, text: `Remote: access not opened (${err.message}).` }; }
+      } catch (err) { win?.close(); const why = remoteErr(err, s); m.msg = { bad: true, text: why ? `Remote: ${why}` : `Remote: access not opened (${err.message}).` }; }
       redraw();
     }
     // The ERP's access is a port on the RO that the router removes after 5 minutes, on purpose. Keep open (off unless you
@@ -3942,7 +3951,7 @@
             let win = null; try { win = window.open("about:blank", "_blank"); if (win) win.opener = null; } catch { /* blocked */ }
             w.st.armed = 0; w.opening = true; redraw();
             w.tunnel = null;
-            openTunnel(m, w, win).then(() => { if (ls.get(KEEP_OPEN, false)) { w.keep = true; keepTick(m, w); } }).catch((err) => { win?.close(); w.err = `Access not opened: ${err.message}. Dashbor NOC → Remote ONU → "Buka Akses 5 Menit" sends the same request.`; }).finally(() => { w.opening = false; redraw(); });
+            openTunnel(m, w, win).then(() => { if (ls.get(KEEP_OPEN, false)) { w.keep = true; keepTick(m, w); } }).catch((err) => { win?.close(); const why = remoteErr(err, w.sess); w.err = why ? `Access not opened: ${why}` : `Access not opened: ${err.message}. Dashbor NOC → Remote ONU → "Buka Akses 5 Menit" sends the same request.`; }).finally(() => { w.opening = false; redraw(); });
           }, redraw, `${m.key}tunnel`);
           go.classList.remove("wide", "primary"); if (w.opening) { go.disabled = true; go.textContent = "Opening…"; } acts.append(go);
         }
@@ -6178,7 +6187,7 @@
       if (op === "remote") { // the ERP's 5-minute port on the RO to the modem's own page (logged, as the card's Remote)
         const j = await api(`/api/noc/remote-onu?q=${encodeURIComponent(r.username)}`), c = (j.hasil || []).find((x) => lower(x.username) === u);
         if (!c) throw new Error("The ERP's Remote ONU doesn't know this username");
-        const t = await api("/api/noc/remote-modem", { customerId: c.customerId });
+        const t = await api("/api/noc/remote-modem", { customerId: c.customerId }).catch((err) => { const why = remoteErr(err, { ro: c.ro }); throw why ? new Error(why.charAt(0).toUpperCase() + why.slice(1)) : err; });
         const url = String(t.url || ""), ro = String(t.ro || c.ro || ""), pub = publicUrl(url, ro); // the RO's public address when saved: opens from any network
         return { url: pub || url, wg: pub ? url : "", anywhere: !!pub, inner: !pub && innerUrl(url), secs: Number(t.kedaluwarsaDetik) || (Number(t.menit) > 0 ? Number(t.menit) : 5) * 60, ro };
       }

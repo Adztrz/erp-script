@@ -10,6 +10,15 @@
     let bridgeInfo = null; // { ros: [{ name, nas }] } once the bridge answered; null when it isn't installed
     const bridgeKnows = (ro, nas) => !!bridgeInfo?.ros.some((c) => (nas && c.nas === nas) || fold(nameNorm(c.name)).split(/[\s-]/)[0] === fold(nameNorm(ro || "")).split(/[\s-]/)[0]);
     const bridgeStatus = () => bridge("status", {}, 700).then((x) => (bridgeInfo = x)).catch(() => (bridgeInfo = null));
+    // The ERP opens modems only inside one address range (172.16.0.0/13 in Nov 2026) and refuses others with HTTP 422
+    // "di luar rentang". That's the server's rule, so the Dock only says it plainly: which address, which range, and
+    // what still works (the network team widening the range, or the router bridge, which doesn't go through the ERP).
+    function remoteErr(err, s) {
+      const msg = String(err?.message || err || ""), range = /di luar rentang[^(]*\(([\d./]+)\)/i.exec(msg)?.[1];
+      if (!range) return null;
+      const ro = (s && (realRo(s) || s.ro)) || "this RO", at = s?.addr ? ` (${s.addr})` : "";
+      return `the ERP won't open this modem: its address${at} is outside the only range the ERP allows (${range}), because ${ro} gives its customers addresses from another pool. The network team can add that pool to the ERP's Remote range; until then the router bridge opens it without the ERP${bridgeInfo ? ` (Set up ${ro} under Web page)` : " (a second userscript)"}.`;
+    }
     async function remoteOwn(m, r, s, win, copied) { // true when the bridge handled it (opened, or failed with a reason)
       if (!(await bridgeStatus())) return false;
       m.msg = { text: "Remote: opening a port on the RO through the router bridge…" }; modemDraw(m);
@@ -74,7 +83,7 @@
         // the ERP's "from anywhere" address is often inside the NOC WireGuard (10.99.98.x), so it opens only on a PC on it
         const inner = innerUrl(w.tunnel?.url) && !w.tunnel?.pub;
         m.msg = { good: !inner, text: `Remote: opened through the ERP's 5-minute access${w.tunnel?.pub ? ` on ${w.tunnel.ro || "the RO"}'s public address, so it loads from any network` : ""}${w.keep ? ", kept open while this tab is" : ""}.${inner ? ` Its address (${w.tunnel.url}) is inside the NOC WireGuard, so it only loads on a PC connected to it. Add ${w.tunnel.ro || "the RO"}'s public address under Web page to open it from anywhere.` : ""}${copied}` };
-      } catch (err) { win?.close(); m.msg = { bad: true, text: `Remote: access not opened (${err.message}).` }; }
+      } catch (err) { win?.close(); const why = remoteErr(err, s); m.msg = { bad: true, text: why ? `Remote: ${why}` : `Remote: access not opened (${err.message}).` }; }
       redraw();
     }
     // The ERP's access is a port on the RO that the router removes after 5 minutes, on purpose. Keep open (off unless you

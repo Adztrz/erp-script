@@ -63,7 +63,7 @@
             let win = null; try { win = window.open("about:blank", "_blank"); if (win) win.opener = null; } catch { /* blocked */ }
             w.st.armed = 0; w.opening = true; redraw();
             w.tunnel = null;
-            openTunnel(m, w, win).then(() => { if (ls.get(KEEP_OPEN, false)) { w.keep = true; keepTick(m, w); } }).catch((err) => { win?.close(); w.err = `Access not opened: ${err.message}. Dashbor NOC → Remote ONU → "Buka Akses 5 Menit" sends the same request.`; }).finally(() => { w.opening = false; redraw(); });
+            openTunnel(m, w, win).then(() => { if (ls.get(KEEP_OPEN, false)) { w.keep = true; keepTick(m, w); } }).catch((err) => { win?.close(); const why = remoteErr(err, w.sess); w.err = why ? `Access not opened: ${why}` : `Access not opened: ${err.message}. Dashbor NOC → Remote ONU → "Buka Akses 5 Menit" sends the same request.`; }).finally(() => { w.opening = false; redraw(); });
           }, redraw, `${m.key}tunnel`);
           go.classList.remove("wide", "primary"); if (w.opening) { go.disabled = true; go.textContent = "Opening…"; } acts.append(go);
         }

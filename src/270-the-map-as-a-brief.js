@@ -647,7 +647,7 @@
       if (op === "remote") { // the ERP's 5-minute port on the RO to the modem's own page (logged, as the card's Remote)
         const j = await api(`/api/noc/remote-onu?q=${encodeURIComponent(r.username)}`), c = (j.hasil || []).find((x) => lower(x.username) === u);
         if (!c) throw new Error("The ERP's Remote ONU doesn't know this username");
-        const t = await api("/api/noc/remote-modem", { customerId: c.customerId });
+        const t = await api("/api/noc/remote-modem", { customerId: c.customerId }).catch((err) => { const why = remoteErr(err, { ro: c.ro }); throw why ? new Error(why.charAt(0).toUpperCase() + why.slice(1)) : err; });
         const url = String(t.url || ""), ro = String(t.ro || c.ro || ""), pub = publicUrl(url, ro); // the RO's public address when saved: opens from any network
         return { url: pub || url, wg: pub ? url : "", anywhere: !!pub, inner: !pub && innerUrl(url), secs: Number(t.kedaluwarsaDetik) || (Number(t.menit) > 0 ? Number(t.menit) : 5) * 60, ro };
       }
