@@ -1,7 +1,7 @@
     // ---- Technicians on the map: where the field team is now ----
     // The ERP's app reports each employee's position (liveEmployeeLocations in Firestore: name, position, a GeoPoint and
-    // when it was last seen). The technical staff (Teknisi Lapangan, Kepala/Anggota Regu, KorCam Teknis, Kepala Teknis,
-    // Feeder Backbone) seen in the last 12 hours show on the card's map and the area maps as small blue diamonds: solid
+    // when it was last seen). The technical staff (Teknisi Lapangan, Anggota Regu, Kepala Teknis, Feeder Backbone; not
+    // Kepala Regu or KorCam) seen in the last 12 hours show on the card's map and the area maps as small blue diamonds: solid
     // when seen in the last 15 minutes, fainter the longer ago. Hover shows who, how long ago and how far from the
     // customer. "Tek" on the map turns them on or off; while on, they're read again every minute and moved in place.
     const TECH_ON = "erpDock.techOn", TECH_ROLE = /teknis|teknisi|regu|backbone|fe+der/i, TECH_KEEP = 12 * 3600000;
@@ -19,7 +19,7 @@
           where: { fieldFilter: { field: { fieldPath: "lastSeen" }, op: "GREATER_THAN", value: { timestampValue: since } } }, limit: 2000 } });
         tekList = rows.filter((r) => r.document).map((r) => { const f = r.document.fields || {}, g = (k) => fsVal(f[k]);
           return { id: r.document.name.split("/").pop(), name: g("employeeName") || "", role: g("position") || g("role") || "", p: g("coordinates"), seen: g("lastSeen") || 0 }; })
-          .filter((t) => t.p && Number.isFinite(t.p.lat) && Math.abs(t.p.lat) > 0.1 && TECH_ROLE.test(t.role) && !/logistik/i.test(t.role));
+          .filter((t) => t.p && Number.isFinite(t.p.lat) && Math.abs(t.p.lat) > 0.1 && TECH_ROLE.test(t.role) && !/logistik|kepala regu|korcam/i.test(t.role));
         tekAt = Date.now(); return tekList;
       })().finally(() => { tekLoading = null; }));
     }

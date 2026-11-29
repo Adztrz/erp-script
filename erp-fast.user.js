@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.41.0
+// @version      3.41.1
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -5591,8 +5591,8 @@
     setInterval(() => { if (document.visibilityState === "visible") inboxTick().catch(() => {}); }, 1000);
     // ---- Technicians on the map: where the field team is now ----
     // The ERP's app reports each employee's position (liveEmployeeLocations in Firestore: name, position, a GeoPoint and
-    // when it was last seen). The technical staff (Teknisi Lapangan, Kepala/Anggota Regu, KorCam Teknis, Kepala Teknis,
-    // Feeder Backbone) seen in the last 12 hours show on the card's map and the area maps as small blue diamonds: solid
+    // when it was last seen). The technical staff (Teknisi Lapangan, Anggota Regu, Kepala Teknis, Feeder Backbone; not
+    // Kepala Regu or KorCam) seen in the last 12 hours show on the card's map and the area maps as small blue diamonds: solid
     // when seen in the last 15 minutes, fainter the longer ago. Hover shows who, how long ago and how far from the
     // customer. "Tek" on the map turns them on or off; while on, they're read again every minute and moved in place.
     const TECH_ON = "erpDock.techOn", TECH_ROLE = /teknis|teknisi|regu|backbone|fe+der/i, TECH_KEEP = 12 * 3600000;
@@ -5610,7 +5610,7 @@
           where: { fieldFilter: { field: { fieldPath: "lastSeen" }, op: "GREATER_THAN", value: { timestampValue: since } } }, limit: 2000 } });
         tekList = rows.filter((r) => r.document).map((r) => { const f = r.document.fields || {}, g = (k) => fsVal(f[k]);
           return { id: r.document.name.split("/").pop(), name: g("employeeName") || "", role: g("position") || g("role") || "", p: g("coordinates"), seen: g("lastSeen") || 0 }; })
-          .filter((t) => t.p && Number.isFinite(t.p.lat) && Math.abs(t.p.lat) > 0.1 && TECH_ROLE.test(t.role) && !/logistik/i.test(t.role));
+          .filter((t) => t.p && Number.isFinite(t.p.lat) && Math.abs(t.p.lat) > 0.1 && TECH_ROLE.test(t.role) && !/logistik|kepala regu|korcam/i.test(t.role));
         tekAt = Date.now(); return tekList;
       })().finally(() => { tekLoading = null; }));
     }
