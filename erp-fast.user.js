@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.37.1
+// @version      3.38.0
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -3809,6 +3809,23 @@
       const add = el("button", "copy", model ? `Save a login for ${model}` : "Save a login"); add.type = "button";
       add.onclick = () => { m.login = { model: model || "", u: "", p: "" }; modemDraw(m); }; box.append(add); return box;
     }
+    // Putus sesi: the ERP's Kick (RADIUS page → a customer's row → Kick, "Putus paksa sesi"): drops the PPPoE session on
+    // the router so the modem logs in again by itself, a quick restart of the connection without touching the modem.
+    // Same request as the ERP's button (logged in its audit); the ERP allows it to roles with "Putus Sesi Pengguna" (NOC).
+    function kickButton(m, redraw) {
+      const u = m.r?.username; if (!u) return null;
+      m.kick ||= { armed: 0 };
+      const b = armButton(m.kick, "Putus sesi", "Click again: drop the session · back in seconds", async () => {
+        m.kick.armed = 0; m.msg = { text: "Dropping the session…" }; redraw();
+        try {
+          const j = await api("/api/admin/ldn-radius/billing", { action: "kick", username: u });
+          if (!j?.success) throw new Error(j?.error || j?.result?.error || "not dropped");
+          shiftNote("tiket", `Putus sesi ${u} (PPPoE login ulang)`, u);
+          m.msg = { good: true, text: `Session dropped: the modem logs in again by itself, usually within 10–30 seconds.` };
+        } catch (err) { m.msg = { bad: true, text: `Putus sesi failed: ${err.message}` }; }
+        redraw(); }, redraw, `${m.key}kick`);
+      b.classList.remove("wide", "primary"); if (!b.classList.contains("arm")) b.classList.add("btn"); return b;
+    }
     function modemBox(key, r) {
       let m = mods.get(key);
       if (!m) { m = { el: el("div", "near modem rise"), rb: { armed: 0 }, wf: { armed: 0 }, key, r }; m.el.style.setProperty("--i", "3"); mods.set(key, m); } // reboot and WiFi each arm on their own
@@ -3822,7 +3839,7 @@
       if (!onts || !acs) { parts.push(el("p", "note ld", "Looking the modem up on the OLTs… (the first time takes about 10 seconds)")); m.el.replaceChildren(...parts); return; }
       const { sn, ont, dev } = m.r ? modemOf(m.r) : { sn: m.key, ont: onts.bySn.get(m.key), dev: acs.bySn.get(m.key) };
       if (!ont && !dev) { parts.push(el("p", "note", sn ? `${sn} isn't on any OLT's list or on TR-069.` : "No modem serial on file, and no ONT or TR-069 modem logs in with this username."));
-        if (m.r) { const b = el("button", "btn primary", "Remote ↗"); b.type = "button"; b.dataset.k = `${m.key}remote`; b.onclick = () => remoteGo(m.r); const a = el("div", "actions"); a.append(b); parts.push(a);
+        if (m.r) { const b = el("button", "btn primary", "Remote ↗"); b.type = "button"; b.dataset.k = `${m.key}remote`; b.onclick = () => remoteGo(m.r); const a = el("div", "actions"); a.append(b); const k = kickButton(m, redraw); if (k) a.append(k); parts.push(a);
           parts.push(webSection(m, m.r.username, null, redraw)); }
         if (m.msg) parts.push(el("p", `note ${m.msg.bad ? "late" : m.msg.good ? "good" : ""}`, m.msg.text));
         m.el.replaceChildren(...parts); return; }
@@ -3876,6 +3893,7 @@
           redraw(); }, redraw, `${m.key}reboot`);
         rb.classList.remove("wide", "primary"); if (!rb.classList.contains("arm")) rb.classList.add("btn"); acts.append(rb);
       }
+      { const k = kickButton(m, redraw); if (k) acts.append(k); }
       parts.push(acts);
       { const u = m.r?.username || ont?.pppoe || dev?.pppoe; if (u) parts.push(webSection(m, u, dev, redraw)); }
       if (m.pw) { const box = el("div", "pw"); if (m.pw.none) box.append(el("span", null, "No WiFi password on record for this modem."));
