@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.45.1
+// @version      3.45.2
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -4669,6 +4669,7 @@
     const ntWhen = (t) => (t ? new Date(t).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
     function ntView() {
       const out = [], head = el("div", "rhead"), e = el("div", "eyebrow"); e.style.margin = "10px 6px 6px"; e.append("Tiket NOC");
+      const calm = ntState.calm; ntState.calm = false; ntState.sig = ntSig();
       const tools = el("div", "tools"), erp = el("a", "btn", "Tiket ↗"); erp.href = "/tickets";
       const again = el("button", "btn", ntLoading ? "Reading…" : "Refresh"); again.type = "button"; again.onclick = () => { ntLoad(true).then(() => view.mode === "tickets" && drawBody()); drawBody(); };
       const nu = el("button", "btn", "New ticket"); nu.type = "button"; nu.title = "The ERP's Buat Tiket form"; nu.onclick = () => openTicket(null);
@@ -4676,8 +4677,8 @@
       const back = el("button", "back", "← Back"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
       out.push(head, back);
       if (ntState.msg) { out.push(el("p", `note ${ntState.msg.bad ? "late" : ""}`, ntState.msg.text)); }
-      if (!live && !ntLiveAsked) { ntLiveAsked = true; Promise.all([liveSessions(), data()]).then(() => view.mode === "tickets" && drawBody()).catch(() => {}).finally(() => { ntLiveAsked = false; }); }
-      if (!ntData) { out.push(el("p", "note ld", "Reading Tim NOC's tickets…")); ntLoad().then(() => view.mode === "tickets" && drawBody()); return out; }
+      if (!ntLive() && !ntLiveAsked) { ntLiveAsked = true; Promise.all([liveSessions(), data()]).then(ntRedraw).catch(() => {}).finally(() => { ntLiveAsked = false; }); }
+      if (!ntData) { out.push(el("p", "note ld", "Reading Tim NOC's tickets…")); ntLoad().then(ntRedraw); return out; }
       if (ntData.err) out.push(el("p", "note late", `The ERP didn't answer: ${ntData.err}`));
       const all = ntData.list, active = all.filter((t) => NT_ACTIVE.test(t.status)), late = active.filter((t) => ntSla(t) !== null);
       const tabs = el("div", "seg rise"); tabs.style.margin = "4px 6px 8px";
@@ -4705,17 +4706,25 @@
       list = [...list].sort((a, b) => b.cr - a.cr); // newest first
       if (!list.length) out.push(el("p", "note", needle ? "No ticket matches." : ntState.tab === "aktif" ? "Tim NOC has no open tickets." : "Nothing here."));
       out.push(el("p", "note", `Every open ticket of Tim NOC, and the newest 500 of the rest · read ${ntAge(ntData.at)} ago`));
-      list.slice(0, 80).forEach((t, i) => out.push(ntItem(t, i)));
+      list.slice(0, 80).forEach((t, i) => { const w = ntItem(t, i); if (calm) w.classList.remove("rise"); out.push(w); });
       if (list.length > 80) out.push(el("p", "note", `${list.length - 80} more: narrow it with the search.`));
       return out;
     }
     // the customer has been online since after the ticket was made (a session that started later and is still updated):
     // the problem looks solved, so the ticket's dot turns green
-    let ntLiveAsked = false;
+    let ntLiveAsked = false, ntCustAsked = false, ntLiveKept = null;
+    // the sessions: other parts of the Dock clear them every minute to read them again, so the last ones read are kept
+    // here (up to 5 minutes) instead of the list asking for them and redrawing each time
+    const ntLive = () => { if (live) ntLiveKept = live; return ntLiveKept && Date.now() - ntLiveKept.at < 5 * 60000 ? ntLiveKept : null; };
+    // what the list shows; a background reading redraws only when this changed, and the rows don't fade in again
+    const ntSig = () => { const l = ntData?.list || [];
+      return [l.length, ntData?.err, ntState.msg?.text, ntState.run?.text, ntState.autoPicks?.list.map((x) => x.tid).join(), ls.get(NT_AUTO_LOG, []).length,
+        ...l.filter((t) => NT_ACTIVE.test(t.status)).map((t) => `${t.id}${t.status}${t.up}${ntBack(t) ? 1 : 0}${ntSla(t) ?? ""}`)].join("|"); };
+    function ntRedraw() { if (view.mode !== "tickets" || ntSig() === ntState.sig || document.activeElement?.classList.contains("nt-q")) return; ntState.calm = true; drawBody(); }
     function ntBack(t) {
-      if (!live || !customers) return null;
+      const lv = ntLive(); if (!lv || !customers) return null;
       const r = customers.find((c) => c.customerDocId && c.customerDocId === t.customerId); if (!r?.username) return null;
-      const s = live.by.get(String(r.username).toLowerCase());
+      const s = lv.by.get(String(r.username).toLowerCase());
       return s && s.start > t.cr && Date.now() - (s.upd || s.start) < 15 * 60000 ? s : null;
     }
     function ntItem(t, i) {
@@ -4756,7 +4765,7 @@
       if (c) { const cc = el("button", "btn", "Customer card"); cc.type = "button"; cc.onclick = () => { view.mode = null; view.card = c; view.sel = 0; remember(c); draw(); }; acts.prepend(cc); }
       const cp = el("button", "btn", "Copy"); cp.type = "button"; cp.onclick = () => copy(`${t.ticketId} · ${t.customerName}\n${t.issue}`, cp); acts.append(cp);
       body.append(acts); wrap.append(body);
-      if (!c && t.customerId && t.customerId !== "SYSTEM" && !customers) data().then(() => view.mode === "tickets" && drawBody()).catch(() => {});
+      if (!c && t.customerId && t.customerId !== "SYSTEM" && !customers) !ntCustAsked && (ntCustAsked = true) && data().then(ntRedraw).catch(() => {});
       return wrap;
     }
     // ---- the actions, done here: the Tiket page loads unseen in a frame (with this ticket's own link), its detail window
@@ -4780,7 +4789,7 @@
         if (sum) ntState.sum[t.id] = sum;
         if (btnAt && !bad && what !== "ringkasan") {
           shiftNote("tiket", `Tiket ${tid} ${what === "tutup" ? "ditutup (sudah normal, remote)" : what === "eskalasi" ? "dieskalasi ke teknisi" : "tahan auto-close diubah"}`, tid);
-          ntLoad(true).then(() => view.mode === "tickets" && drawBody());
+          ntLoad(true).then(ntRedraw);
         }
         if (view.mode === "tickets") drawBody();
       };
@@ -4870,7 +4879,7 @@
       if (!ntData && !ntLoading) ntLoad().then(() => { if (b.isConnected && !view.mode && !view.card) b.replaceWith(ntToolItem(i)); }).catch(() => {});
       return b;
     }
-    setInterval(() => { if (view.mode === "tickets" && !document.hidden && document.querySelector(".erp-dock")) ntLoad(true).then(() => view.mode === "tickets" && !document.activeElement?.classList.contains("nt-q") && drawBody()); }, 60000);
+    setInterval(() => { if (view.mode === "tickets" && !document.hidden && document.querySelector(".erp-dock")) ntLoad(true).then(ntRedraw); }, 60000);
 
     // ---- Auto-close: a "down" ticket whose customer is back online ----
     // Every 5 minutes (one ERP tab does it, with a lock), each open Tim NOC ticket that reports the line as down (mati,
@@ -4890,20 +4899,20 @@
       if (doClose) ls.set(NT_AUTO_LOCK, { tab: ntTabId, at: Date.now() });
       ntAutoBusy = true;
       try {
-        await Promise.all([ntLoad(true), data(), liveSessions()]);
-        if (!ntData?.list || !customers || !live) return;
+        await Promise.all([ntLoad(Date.now() - (ntData?.at || 0) > 60000), data(), ntLive() ? null : liveSessions()]);
+        const lv = ntLive(); if (!ntData?.list || !customers || !lv) return;
         const byDoc = new Map(customers.filter((r) => r.customerDocId).map((r) => [r.customerDocId, r]));
         const picks = [];
         for (const t of ntData.list) {
           if (!NT_ACTIVE.test(t.status) || t.assignedTo !== "Tim NOC") continue;
           const text = `${t.issue || ""} ${t.category || ""}`; if (!NT_DOWN.test(text) || NT_NOT.test(t.issue || "")) continue;
           const r = byDoc.get(t.customerId); if (!r?.username) continue;
-          const s = live.by.get(String(r.username).toLowerCase()); if (!s) continue;
+          const s = lv.by.get(String(r.username).toLowerCase()); if (!s) continue;
           const upMin = s.up / 60, fresh = Date.now() - (s.upd || s.start) < 15 * 60000;
           if (s.start > t.cr && upMin >= 15 && fresh) picks.push({ t, r, why: `online again since ${ntWhen(s.start)} (${ntAge(s.start)})` });
         }
         ntState.autoPicks = { at: Date.now(), list: picks.map(({ t, r, why }) => ({ tid: t.ticketId, name: r.nama || r.username, why })) };
-        if (view.mode === "tickets") drawBody();
+        ntRedraw();
         if (!doClose) return;
         const log = ls.get(NT_AUTO_LOG, []);
         for (const { t, r, why } of picks.slice(0, 5)) {
