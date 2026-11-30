@@ -335,7 +335,8 @@
             for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const d of cells.get(key(x + i * 16, y + j * 16)) || []) { const q = (d[0] - x) ** 2 + (d[1] - y) ** 2; if (q <= bd) { bd = q; best = d; } }
             return best; };
           const ring = el("span", "mdot hl"); ring.hidden = true; ring.style.pointerEvents = "none";
-          box.hover = (e) => { const d = e && !e.target.closest?.(".zoom, .brief, .foot, .sharesheet, button") ? at(e) : null; box.style.cursor = d ? "pointer" : "";
+          box.hover = (e) => { if (e?.target?.closest?.(".tech")) return; // a technician's own hover owns the tip then
+            const d = e && !e.target.closest?.(".zoom, .brief, .foot, .sharesheet, button") ? at(e) : null; box.style.cursor = d ? "pointer" : "";
             ring.hidden = tip.hidden = !d; if (!d) return;
             ring.className = `mdot hl ${d[2].k}`; ring.style.left = tip.style.left = `${d[0]}px`; ring.style.top = tip.style.top = `${d[1]}px`;
             tip.textContent = nameOf(d[2]); tip.classList.toggle("low", d[1] < 34); };

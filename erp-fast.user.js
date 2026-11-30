@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.41.3
+// @version      3.41.4
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -5327,7 +5327,8 @@
             for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const d of cells.get(key(x + i * 16, y + j * 16)) || []) { const q = (d[0] - x) ** 2 + (d[1] - y) ** 2; if (q <= bd) { bd = q; best = d; } }
             return best; };
           const ring = el("span", "mdot hl"); ring.hidden = true; ring.style.pointerEvents = "none";
-          box.hover = (e) => { const d = e && !e.target.closest?.(".zoom, .brief, .foot, .sharesheet, button") ? at(e) : null; box.style.cursor = d ? "pointer" : "";
+          box.hover = (e) => { if (e?.target?.closest?.(".tech")) return; // a technician's own hover owns the tip then
+            const d = e && !e.target.closest?.(".zoom, .brief, .foot, .sharesheet, button") ? at(e) : null; box.style.cursor = d ? "pointer" : "";
             ring.hidden = tip.hidden = !d; if (!d) return;
             ring.className = `mdot hl ${d[2].k}`; ring.style.left = tip.style.left = `${d[0]}px`; ring.style.top = tip.style.top = `${d[1]}px`;
             tip.textContent = nameOf(d[2]); tip.classList.toggle("low", d[1] < 34); };
