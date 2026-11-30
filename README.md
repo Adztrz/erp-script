@@ -65,7 +65,9 @@ The Dock's **Tiket NOC** tool lists the tickets assigned to Tim NOC. The ERP's T
 - **Detail in ERP** goes to that ticket's window on the Tiket page, **Customer card** opens the customer in the Dock, **Copy** copies it;
 - **New ticket** opens the empty Buat Tiket form.
 
-The list reads again every minute while it's open.
+Newest first. The list reads again every minute while it's open.
+
+**Auto-close** (on by default; the switch is at the top of Tiket NOC): every 5 minutes an open Tim NOC ticket that reports the line as down (mati, offline, putus, tidak bisa konek; never slow internet, WiFi, billing and the like) is closed once its customer is back online: a RADIUS session that started after the ticket was made, up for at least 15 minutes and still being updated. The ticket is read again from the ERP first and left alone if it's no longer open or is on hold (Tahan Auto-Close). With an SPK it's the ERP's own Sudah Normal (Tutup); without one, Tutup (tanpa SPK). Up to 5 per round, one ERP tab at a time. Tiket NOC lists what it's about to close (or, when off, what it would close) and what it closed in the last 24 hours, and each goes into the shift journal.
 
 ### Aktivasi helper
 
