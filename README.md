@@ -60,8 +60,8 @@ From 1 December every customer disturbance needs a ticket. **Open ticket** on th
 
 The Dock's **Tiket NOC** tool lists the tickets assigned to Tim NOC. The ERP's Tiket page loads only the 500 newest tickets of every team, so older NOC tickets that are still open fall off it; here every open one is read, however old, plus the newest 500 of the rest. Tabs: Aktif, Lewat SLA (the page's own rule: Terbuka over 24 hours or Sedang Diproses over 48 hours without an update, longest first), Terselesaikan and Semua, with a search over ID, name and problem. Open a ticket for its full text, dates, category, priority and SPK, and:
 
-- **Sudah Normal (Tutup)**, **Eskalasi ke Teknisi** (each asks for a second click) and **Tahan / lepas Auto-Close** press the ERP's own button in that ticket's window on the Tiket page, so the SPK, the team routing and the team leader's notice happen exactly as they do there;
-- **Detail in ERP** opens that window (AI summary, history), **Customer card** opens the customer in the Dock, **Copy** copies it;
+- **Sudah Normal (Tutup)**, **Eskalasi ke Teknisi** (each asks for a second click), **Tahan / lepas Auto-Close** and **AI summary** are done right there in the Dock: the Tiket page loads unseen in the background, opens that ticket's window and presses the ERP's own button, so the SPK, the team routing and the team leader's notice happen exactly as they do on the page. The ERP's own message (Tiket Diselesaikan, Tiket Dieskalasi, Gagal …) is shown in the Dock, and the list reads again;
+- **Detail in ERP** goes to that ticket's window on the Tiket page, **Customer card** opens the customer in the Dock, **Copy** copies it;
 - **New ticket** opens the empty Buat Tiket form.
 
 The list reads again every minute while it's open.

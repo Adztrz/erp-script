@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.43.0
+// @version      3.44.0
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -20,6 +20,7 @@
   let h = 0x811c9dc5;
   for (const c of location.hostname) { h ^= c.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
   if (h.toString(16) !== SITE) return;
+  if (window.name === "erp-dock-bg") return; // the Dock's own unseen Tiket page (Tiket NOC actions): the page alone
 
   // ---------- no "Versi baru aplikasi" bar ----------
   // The ERP is deployed many times an hour, and each deploy raised a blue bar asking to reload (or reloaded an idle page
@@ -4649,7 +4650,7 @@
     // team leader's notice happen exactly as they do there. Each asks for a second click first.
     const NT_GO = "erpDock.ntGo", NT_ACTIVE = /^(Terbuka|Sedang Diproses)$/;
     let ntData = null, ntLoading = null; // { at, list, err }
-    const ntState = { tab: "aktif", q: "", open: null, arms: {}, msg: null };
+    const ntState = { tab: "aktif", q: "", open: null, arms: {}, msg: null, run: null, sum: {} };
     const tsMs = (v) => (v?.seconds ? v.seconds * 1000 : typeof v === "string" ? Date.parse(v) || 0 : typeof v === "number" ? v : 0);
     // the page's rule: hours past SLA since the last update, or null when within it (or closed)
     const ntSla = (t) => { const h = (Date.now() - (t.up || t.cr)) / 3600000;
@@ -4711,22 +4712,77 @@
       for (const [k, v] of [["Tiket", t.ticketId], ["Status", t.status], ["Kategori", t.category], ["Prioritas", t.priority], ["Dibuat", `${ntWhen(t.cr)} (${ntAge(t.cr)} lalu)`], ["Update terakhir", `${ntWhen(t.up)} (${ntAge(t.up)} lalu)`], ["Pelanggan", t.customerName], ["SPK", t.workOrderId]])
         if (v) dl.append(el("dt", null, k), el("dd", null, String(v)));
       body.append(dl);
+      if (ntState.sum[t.id]) { const sb = el("div", "pw msg"); sb.textContent = ntState.sum[t.id]; const se = el("div", "eyebrow"); se.style.margin = "8px 0 4px"; se.append("AI summary"); body.append(se, sb); }
+      if (ntState.run?.id === t.id) body.append(el("p", "note ld", ntState.run.text));
       const acts = el("div", "actions"), arm = (ntState.arms[t.id] ||= {});
       const act = (key, label, armed, what) => { arm[key] ||= { armed: 0 };
-        const x = armButton(arm[key], label, armed, () => { arm[key].armed = 0; ntGo(t, what); }, () => drawBody(), `nt${t.id}${key}`);
+        const x = armButton(arm[key], label, armed, () => { arm[key].armed = 0; ntRun(t, what); }, () => drawBody(), `nt${t.id}${key}`);
+        if (ntFrame) x.disabled = true;
         x.classList.remove("wide"); acts.append(x); };
       if (NT_ACTIVE.test(t.status) && t.workOrderId) {
         act("tutup", "Sudah Normal (Tutup)", "Click again: close it as normal again", "tutup");
         act("esk", "Eskalasi ke Teknisi", "Click again: hand it to the field team", "eskalasi");
-        const h = el("button", "btn", "Tahan / lepas Auto-Close"); h.type = "button"; h.title = "The ERP's Tahan Auto-Close switch for this ticket"; h.onclick = () => ntGo(t, "tahan"); acts.append(h);
+        const h = el("button", "btn", "Tahan / lepas Auto-Close"); h.type = "button"; h.title = "The ERP's Tahan Auto-Close switch for this ticket"; h.onclick = () => ntRun(t, "tahan"); h.disabled = !!ntFrame; acts.append(h);
       }
-      const d = el("button", "btn", "Detail in ERP ↗"); d.type = "button"; d.title = "This ticket's window on the Tiket page (AI summary, history)"; d.onclick = () => ntGo(t, "lihat"); acts.append(d);
+      const ai = el("button", "btn", "AI summary"); ai.type = "button"; ai.title = "The ERP's Buat Ringkasan for this ticket"; ai.disabled = !!ntFrame; ai.onclick = () => ntRun(t, "ringkasan"); acts.append(ai);
+      const d = el("button", "btn", "Detail in ERP ↗"); d.type = "button"; d.title = "This ticket's window on the Tiket page"; d.onclick = () => ntGo(t, "lihat"); acts.append(d);
       const c = customers?.find((r) => r.customerDocId && r.customerDocId === t.customerId);
       if (c) { const cc = el("button", "btn", "Customer card"); cc.type = "button"; cc.onclick = () => { view.mode = null; view.card = c; view.sel = 0; remember(c); draw(); }; acts.prepend(cc); }
       const cp = el("button", "btn", "Copy"); cp.type = "button"; cp.onclick = () => copy(`${t.ticketId} · ${t.customerName}\n${t.issue}`, cp); acts.append(cp);
       body.append(acts); wrap.append(body);
       if (!c && t.customerId && t.customerId !== "SYSTEM" && !customers) data().then(() => view.mode === "tickets" && drawBody()).catch(() => {});
       return wrap;
+    }
+    // ---- the actions, done here: the Tiket page loads unseen in a frame (with this ticket's own link), its detail window
+    // opens, and the ERP's own button is pressed there; the ERP's own message (its toast) is what the Dock reports ----
+    let ntFrame = null;
+    const NT_DONE = /Tiket Diselesaikan|Tiket Dieskalasi|Auto-close ditahan|Tahanan auto-close dilepas|Gagal [A-Z]/;
+    function pressIn(w, node) { for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) node.dispatchEvent(new (t.startsWith("pointer") ? w.PointerEvent : w.MouseEvent)(t, { bubbles: true, cancelable: true, button: 0 })); }
+    function ntRun(t, what) {
+      if (ntFrame) return;
+      const tid = t.ticketId, doing = { tutup: "Closing it as normal again", eskalasi: "Escalating it to the field team", tahan: "Switching the auto-close hold", ringkasan: "Asking the ERP's AI for a summary" }[what];
+      ntState.msg = null; ntState.run = { id: t.id, text: `${doing}: the ERP's Tiket page is opening in the background…` }; drawBody();
+      const f = document.createElement("iframe"); f.name = "erp-dock-bg"; f.tabIndex = -1; f.setAttribute("aria-hidden", "true");
+      f.style.cssText = "position:fixed;left:-3000px;top:0;width:1280px;height:800px;border:0;opacity:0;pointer-events:none";
+      f.src = `/tickets?cari=${encodeURIComponent(tid)}&rekam=${encodeURIComponent(t.id)}`;
+      document.body.append(f); ntFrame = f;
+      const t0 = Date.now(); let rowAt = 0, btnAt = 0;
+      const step = (text) => { if (ntState.run) { ntState.run.text = text; if (view.mode === "tickets") drawBody(); } };
+      const finish = (text, bad, sum) => {
+        clearInterval(iv); f.remove(); ntFrame = null; ntState.run = null; ntState.msg = { text, bad };
+        if (sum) ntState.sum[t.id] = sum;
+        if (btnAt && !bad && what !== "ringkasan") {
+          shiftNote("tiket", `Tiket ${tid} ${what === "tutup" ? "ditutup (sudah normal, remote)" : what === "eskalasi" ? "dieskalasi ke teknisi" : "tahan auto-close diubah"}`, tid);
+          ntLoad(true).then(() => view.mode === "tickets" && drawBody());
+        }
+        if (view.mode === "tickets") drawBody();
+      };
+      const iv = setInterval(() => {
+        let d, w; try { d = f.contentDocument; w = f.contentWindow; } catch { return; } if (!d?.body || !w) return;
+        if (Date.now() - t0 > 60000) return finish(btnAt ? `${tid}: pressed, but the ERP showed no message within a minute. Refresh the list to see whether it went through.` : `${tid}: the Tiket page didn't show this ticket within a minute. Nothing was changed.`, true);
+        const dlg = [...d.querySelectorAll('[role="dialog"]')].find((x) => x.textContent.includes(`Detail Tiket: ${tid}`));
+        if (btnAt) { // pressed: wait for the ERP's own answer
+          if (what === "ringkasan") {
+            const box = dlg?.querySelector('[class*="bg-blue-50"]'); const txt = box?.innerText.trim();
+            if (txt) return finish(/^Gagal/.test(txt) ? `${tid}: ${txt}` : `${tid}: AI summary below.`, /^Gagal/.test(txt), /^Gagal/.test(txt) ? null : txt);
+            return;
+          }
+          const toast = [...d.querySelectorAll("li, [role='status']")].map((x) => x.innerText.trim()).find((x) => NT_DONE.test(x));
+          if (toast) finish(`${tid}: ${toast.replace(/\s*\n+\s*/g, " — ")}`, /^Gagal/.test(toast));
+          return;
+        }
+        if (!dlg) {
+          if (rowAt && Date.now() - rowAt < 4000) return;
+          const row = [...d.querySelectorAll("main tr, main button")].find((r) => r.textContent.includes(tid) && !r.closest('[role="dialog"]'));
+          if (row) { rowAt = Date.now(); step(`${doing}: opening ${tid}…`); pressIn(w, row); }
+          return;
+        }
+        const want = { tutup: /^Sudah Normal \(Tutup\)$/, eskalasi: /^Eskalasi ke Teknisi$/, tahan: /Auto-Close$/, ringkasan: /^Buat Ringkasan$/ }[what];
+        const btn = [...dlg.querySelectorAll("button")].find((b) => want.test(b.textContent.trim()));
+        if (!btn) return finish(`${tid}: the ERP doesn't offer that for this ticket now (already closed or escalated?). Nothing was changed.`, true);
+        if (btn.disabled) return;
+        btnAt = Date.now(); step(`${doing}: pressed "${btn.textContent.trim()}", waiting for the ERP…`); pressIn(w, btn);
+      }, 400);
     }
     // to the Tiket page with this ticket's own link, then its detail window, then (when asked) the ERP's button there
     function ntGo(t, what) {
