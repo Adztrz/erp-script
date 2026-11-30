@@ -56,6 +56,16 @@ Colours everywhere in the Dock and on its maps: online green, isolir red, offlin
 
 From 1 December every customer disturbance needs a ticket. **Open ticket** on the customer card (and in the card's **Down?** box, where the summary becomes the description) opens the ERP's own Tiket → "Buat Tiket Baru" form, already filled: the description is written (`Gangguan pelanggan CONTOH (budi0101): …`) and the "Jenis Kendala" list is opened for you. Choose a customer type such as Gangguan Pelanggan and the customer is picked for you: the exact one, matched through the ERP's own customer search, even when several share the name. Check it, set the priority or team if needed, and press **Kirim Tiket** yourself. The Dock never sends a ticket: the ERP's form makes the SPK with it, routes it to the team and warns about a duplicate SPK, as always.
 
+### Tiket NOC
+
+The Dock's **Tiket NOC** tool lists the tickets assigned to Tim NOC. The ERP's Tiket page loads only the 500 newest tickets of every team, so older NOC tickets that are still open fall off it; here every open one is read, however old, plus the newest 500 of the rest. Tabs: Aktif, Lewat SLA (the page's own rule: Terbuka over 24 hours or Sedang Diproses over 48 hours without an update, longest first), Terselesaikan and Semua, with a search over ID, name and problem. Open a ticket for its full text, dates, category, priority and SPK, and:
+
+- **Sudah Normal (Tutup)**, **Eskalasi ke Teknisi** (each asks for a second click) and **Tahan / lepas Auto-Close** press the ERP's own button in that ticket's window on the Tiket page, so the SPK, the team routing and the team leader's notice happen exactly as they do there;
+- **Detail in ERP** opens that window (AI summary, history), **Customer card** opens the customer in the Dock, **Copy** copies it;
+- **New ticket** opens the empty Buat Tiket form.
+
+The list reads again every minute while it's open.
+
 ### Aktivasi helper
 
 In Technical → Antrean Aktivasi, the ⚡ activation form stays exactly as the ERP made it. While it's open, the Dock button gets a white dot; pressing it opens the activation helper next to the button (press again or × to close), without closing the form:

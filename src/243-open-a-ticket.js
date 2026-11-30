@@ -5,7 +5,7 @@
     // "Jenis Kendala". You check it, choose the priority/team if needed, and press "Kirim Tiket" yourself.
     const TICKET_GO = "erpDock.ticket", TICKET_PATH = "/tickets";
     function openTicket(r, issue) {
-      const text = issue || `Gangguan pelanggan ${r.nama || r.username} (${r.username}): `;
+      const text = issue || (r ? `Gangguan pelanggan ${r.nama || r.username} (${r.username}): ` : ""); r ||= {}; // no customer: just the empty form
       sessionStorage.setItem(TICKET_GO, JSON.stringify({ name: r.nama || "", user: r.username || "", docId: r.customerDocId || "", issue: text, at: Date.now() }));
       close();
       if (location.pathname === TICKET_PATH) return void ticketFill();
@@ -36,10 +36,11 @@
           return;
         }
         const issue = dlg.querySelector("#issue");
-        if (issue && !t.wrote) { // the form keeps its last text: replace it when it's empty or the Dock's own, never your typing
+        if (issue && !t.wrote && t.issue) { // the form keeps its last text: replace it when it's empty or the Dock's own, never your typing
           const v = issue.value.trim(); if (!v || v === sessionStorage.getItem(TICKET_GO + ".last")) { typeInto(issue, t.issue); sessionStorage.setItem(TICKET_GO + ".last", t.issue.trim()); }
           t.wrote = true; sessionStorage.setItem(TICKET_GO, JSON.stringify(t)); }
         const pick = dlg.querySelector("#customerId");
+        if (!t.name && !t.user) { if (!t.wrote && t.issue) return; return void sessionStorage.removeItem(TICKET_GO); } // a blank ticket: the form is open, the rest is yours
         if (!pick) { // the customer field shows only for a customer-type "Jenis Kendala": open that list for you, once
           const type = dlg.querySelector("#ticketType");
           if (type && !t.typeShown && /Pilih jenis/i.test(type.textContent)) { t.typeShown = true; sessionStorage.setItem(TICKET_GO, JSON.stringify(t)); press(type); }
