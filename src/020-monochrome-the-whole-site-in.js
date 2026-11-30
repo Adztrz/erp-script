@@ -33,7 +33,19 @@
     /* a white or near-white box the ERP gives no dark-mode colour (QR boxes, printed reports, 66 places in all) keeps its
        light fill, so its text and the text inside it take dark ink instead of Monochrome's light text */
     html.erp-mono :is(.bg-white, .bg-slate-50, .bg-gray-50, .bg-zinc-50, .bg-neutral-50, .bg-slate-100, .bg-gray-100):not([class*="dark:bg-"]) {
-      --foreground: 210 22% 8%; --card-foreground: 210 22% 8%; --muted-foreground: 20 3% 36%; color: hsl(210 22% 8%); }`;
+      --foreground: 210 22% 8%; --card-foreground: 210 22% 8%; --muted-foreground: 20 3% 36%; color: hsl(210 22% 8%); }
+    ${monoTints()}`;
+  // a pale see-through tint the ERP gives no dark colour (Papan Pengumuman's cards are bg-amber-50/40) lay a muddy beige
+  // over the black card under light grey text: amber/red/green ones become that status's dark wash, the rest a quiet
+  // graphite, and their dark ink (text-amber-900, …) the page's light text. Only a plain bg- token counts, not hover:bg-.
+  function monoTints() {
+    const tok = (hues, steps) => hues.flatMap((h) => steps.flatMap((s) => [`[class^="bg-${h}-${s}/"]`, `[class*=" bg-${h}-${s}/"]`])).join(", ");
+    const groups = [[["amber", "yellow", "orange"], "hsl(var(--warning-muted))"], [["red", "rose"], "hsl(var(--danger-muted))"],
+      [["green", "emerald", "lime", "teal"], "hsl(var(--success-muted))"],
+      [["blue", "sky", "cyan", "indigo", "violet", "purple", "fuchsia", "pink", "slate", "gray", "zinc", "neutral", "stone"], "hsl(var(--muted) / .6)"]];
+    return groups.map(([hues, bg]) => { const box = `html.erp-mono :is(${tok(hues, [50, 100])}):not([class*="dark:bg-"])`;
+      return `${box} { background-color: ${bg} !important; }\n    ${box} :is([class*="text-"][class*="-800"], [class*="text-"][class*="-900"]), ${box}:is([class*="text-"][class*="-800"], [class*="text-"][class*="-900"]) { color: hsl(var(--foreground)) !important; }`; }).join("\n    ");
+  }
   let monoSheet = null;
   const monoDone = new WeakSet();
   // a colour literal → its warm-grey twin, unless it is red, green or amber (those are only toned down a little)

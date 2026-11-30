@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.41.2
+// @version      3.41.3
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -98,7 +98,19 @@
     /* a white or near-white box the ERP gives no dark-mode colour (QR boxes, printed reports, 66 places in all) keeps its
        light fill, so its text and the text inside it take dark ink instead of Monochrome's light text */
     html.erp-mono :is(.bg-white, .bg-slate-50, .bg-gray-50, .bg-zinc-50, .bg-neutral-50, .bg-slate-100, .bg-gray-100):not([class*="dark:bg-"]) {
-      --foreground: 210 22% 8%; --card-foreground: 210 22% 8%; --muted-foreground: 20 3% 36%; color: hsl(210 22% 8%); }`;
+      --foreground: 210 22% 8%; --card-foreground: 210 22% 8%; --muted-foreground: 20 3% 36%; color: hsl(210 22% 8%); }
+    ${monoTints()}`;
+  // a pale see-through tint the ERP gives no dark colour (Papan Pengumuman's cards are bg-amber-50/40) lay a muddy beige
+  // over the black card under light grey text: amber/red/green ones become that status's dark wash, the rest a quiet
+  // graphite, and their dark ink (text-amber-900, …) the page's light text. Only a plain bg- token counts, not hover:bg-.
+  function monoTints() {
+    const tok = (hues, steps) => hues.flatMap((h) => steps.flatMap((s) => [`[class^="bg-${h}-${s}/"]`, `[class*=" bg-${h}-${s}/"]`])).join(", ");
+    const groups = [[["amber", "yellow", "orange"], "hsl(var(--warning-muted))"], [["red", "rose"], "hsl(var(--danger-muted))"],
+      [["green", "emerald", "lime", "teal"], "hsl(var(--success-muted))"],
+      [["blue", "sky", "cyan", "indigo", "violet", "purple", "fuchsia", "pink", "slate", "gray", "zinc", "neutral", "stone"], "hsl(var(--muted) / .6)"]];
+    return groups.map(([hues, bg]) => { const box = `html.erp-mono :is(${tok(hues, [50, 100])}):not([class*="dark:bg-"])`;
+      return `${box} { background-color: ${bg} !important; }\n    ${box} :is([class*="text-"][class*="-800"], [class*="text-"][class*="-900"]), ${box}:is([class*="text-"][class*="-800"], [class*="text-"][class*="-900"]) { color: hsl(var(--foreground)) !important; }`; }).join("\n    ");
+  }
   let monoSheet = null;
   const monoDone = new WeakSet();
   // a colour literal → its warm-grey twin, unless it is red, green or amber (those are only toned down a little)
