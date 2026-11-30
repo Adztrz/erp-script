@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.44.0
+// @version      3.44.1
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -4724,6 +4724,11 @@
         act("esk", "Eskalasi ke Teknisi", "Click again: hand it to the field team", "eskalasi");
         const h = el("button", "btn", "Tahan / lepas Auto-Close"); h.type = "button"; h.title = "The ERP's Tahan Auto-Close switch for this ticket"; h.onclick = () => ntRun(t, "tahan"); h.disabled = !!ntFrame; acts.append(h);
       }
+      if (NT_ACTIVE.test(t.status) && !t.workOrderId) { // a WA ticket with no SPK: the ERP's "Sudah Normal" does nothing for it
+        arm.nospk ||= { armed: 0 };
+        const x = armButton(arm.nospk, "Tutup (tanpa SPK)", "Click again: close it, as the ERP's Sudah Normal does", () => { arm.nospk.armed = 0; ntCloseNoSpk(t); }, () => drawBody(), `nt${t.id}nospk`);
+        x.classList.remove("wide"); x.title = "This ticket has no SPK, so the ERP's Sudah Normal (Tutup) button does nothing for it"; x.disabled = !!ntFrame; acts.append(x);
+      }
       const ai = el("button", "btn", "AI summary"); ai.type = "button"; ai.title = "The ERP's Buat Ringkasan for this ticket"; ai.disabled = !!ntFrame; ai.onclick = () => ntRun(t, "ringkasan"); acts.append(ai);
       const d = el("button", "btn", "Detail in ERP ↗"); d.type = "button"; d.title = "This ticket's window on the Tiket page"; d.onclick = () => ntGo(t, "lihat"); acts.append(d);
       const c = customers?.find((r) => r.customerDocId && r.customerDocId === t.customerId);
@@ -4783,6 +4788,21 @@
         if (btn.disabled) return;
         btnAt = Date.now(); step(`${doing}: pressed "${btn.textContent.trim()}", waiting for the ERP…`); pressIn(w, btn);
       }, 400);
+    }
+    // a ticket with no SPK: the same fields the ERP's "Sudah Normal (Tutup)" writes on the ticket (status, resolvedAt,
+    // resolvedBy, updatedAt), without the SPK half it has nothing to do with
+    async function ntCloseNoSpk(t) {
+      ntState.msg = null; ntState.run = { id: t.id, text: "Closing it…" }; drawBody();
+      try {
+        const db = fsDb() || ls.get("erpDock.fsDb", null); if (!db) throw new Error("Firestore not seen yet: open any ERP page first");
+        await fsCall(`${db}/documents:commit`, { writes: [{ update: { name: `${db}/documents/tickets/${t.id}`, fields: { status: { stringValue: "Terselesaikan" }, resolvedBy: { stringValue: "NOC (Remote)" } } },
+          updateMask: { fieldPaths: ["status", "resolvedBy"] }, currentDocument: { exists: true },
+          updateTransforms: [{ fieldPath: "resolvedAt", setToServerValue: "REQUEST_TIME" }, { fieldPath: "updatedAt", setToServerValue: "REQUEST_TIME" }] }] });
+        shiftNote("tiket", `Tiket ${t.ticketId} ditutup (tanpa SPK)`, t.ticketId);
+        ntState.msg = { text: `${t.ticketId} closed (Terselesaikan, by NOC (Remote)).` };
+        ntState.open = null; await ntLoad(true);
+      } catch (err) { ntState.msg = { bad: true, text: `${t.ticketId} not closed: ${err.message}` }; }
+      ntState.run = null; if (view.mode === "tickets") drawBody();
     }
     // to the Tiket page with this ticket's own link, then its detail window, then (when asked) the ERP's button there
     function ntGo(t, what) {

@@ -81,6 +81,11 @@
         act("esk", "Eskalasi ke Teknisi", "Click again: hand it to the field team", "eskalasi");
         const h = el("button", "btn", "Tahan / lepas Auto-Close"); h.type = "button"; h.title = "The ERP's Tahan Auto-Close switch for this ticket"; h.onclick = () => ntRun(t, "tahan"); h.disabled = !!ntFrame; acts.append(h);
       }
+      if (NT_ACTIVE.test(t.status) && !t.workOrderId) { // a WA ticket with no SPK: the ERP's "Sudah Normal" does nothing for it
+        arm.nospk ||= { armed: 0 };
+        const x = armButton(arm.nospk, "Tutup (tanpa SPK)", "Click again: close it, as the ERP's Sudah Normal does", () => { arm.nospk.armed = 0; ntCloseNoSpk(t); }, () => drawBody(), `nt${t.id}nospk`);
+        x.classList.remove("wide"); x.title = "This ticket has no SPK, so the ERP's Sudah Normal (Tutup) button does nothing for it"; x.disabled = !!ntFrame; acts.append(x);
+      }
       const ai = el("button", "btn", "AI summary"); ai.type = "button"; ai.title = "The ERP's Buat Ringkasan for this ticket"; ai.disabled = !!ntFrame; ai.onclick = () => ntRun(t, "ringkasan"); acts.append(ai);
       const d = el("button", "btn", "Detail in ERP ↗"); d.type = "button"; d.title = "This ticket's window on the Tiket page"; d.onclick = () => ntGo(t, "lihat"); acts.append(d);
       const c = customers?.find((r) => r.customerDocId && r.customerDocId === t.customerId);
@@ -140,6 +145,21 @@
         if (btn.disabled) return;
         btnAt = Date.now(); step(`${doing}: pressed "${btn.textContent.trim()}", waiting for the ERP…`); pressIn(w, btn);
       }, 400);
+    }
+    // a ticket with no SPK: the same fields the ERP's "Sudah Normal (Tutup)" writes on the ticket (status, resolvedAt,
+    // resolvedBy, updatedAt), without the SPK half it has nothing to do with
+    async function ntCloseNoSpk(t) {
+      ntState.msg = null; ntState.run = { id: t.id, text: "Closing it…" }; drawBody();
+      try {
+        const db = fsDb() || ls.get("erpDock.fsDb", null); if (!db) throw new Error("Firestore not seen yet: open any ERP page first");
+        await fsCall(`${db}/documents:commit`, { writes: [{ update: { name: `${db}/documents/tickets/${t.id}`, fields: { status: { stringValue: "Terselesaikan" }, resolvedBy: { stringValue: "NOC (Remote)" } } },
+          updateMask: { fieldPaths: ["status", "resolvedBy"] }, currentDocument: { exists: true },
+          updateTransforms: [{ fieldPath: "resolvedAt", setToServerValue: "REQUEST_TIME" }, { fieldPath: "updatedAt", setToServerValue: "REQUEST_TIME" }] }] });
+        shiftNote("tiket", `Tiket ${t.ticketId} ditutup (tanpa SPK)`, t.ticketId);
+        ntState.msg = { text: `${t.ticketId} closed (Terselesaikan, by NOC (Remote)).` };
+        ntState.open = null; await ntLoad(true);
+      } catch (err) { ntState.msg = { bad: true, text: `${t.ticketId} not closed: ${err.message}` }; }
+      ntState.run = null; if (view.mode === "tickets") drawBody();
     }
     // to the Tiket page with this ticket's own link, then its detail window, then (when asked) the ERP's button there
     function ntGo(t, what) {
