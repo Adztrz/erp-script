@@ -33,6 +33,7 @@
       const back = el("button", "back", "← Back"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
       out.push(head, back);
       if (ntState.msg) { out.push(el("p", `note ${ntState.msg.bad ? "late" : ""}`, ntState.msg.text)); }
+      if (!live && !ntLiveAsked) { ntLiveAsked = true; Promise.all([liveSessions(), data()]).then(() => view.mode === "tickets" && drawBody()).catch(() => {}).finally(() => { ntLiveAsked = false; }); }
       if (!ntData) { out.push(el("p", "note ld", "Reading Tim NOC's tickets…")); ntLoad().then(() => view.mode === "tickets" && drawBody()); return out; }
       if (ntData.err) out.push(el("p", "note late", `The ERP didn't answer: ${ntData.err}`));
       const all = ntData.list, active = all.filter((t) => NT_ACTIVE.test(t.status)), late = active.filter((t) => ntSla(t) !== null);
@@ -65,13 +66,22 @@
       if (list.length > 80) out.push(el("p", "note", `${list.length - 80} more: narrow it with the search.`));
       return out;
     }
+    // the customer has been online since after the ticket was made (a session that started later and is still updated):
+    // the problem looks solved, so the ticket's dot turns green
+    let ntLiveAsked = false;
+    function ntBack(t) {
+      if (!live || !customers) return null;
+      const r = customers.find((c) => c.customerDocId && c.customerDocId === t.customerId); if (!r?.username) return null;
+      const s = live.by.get(String(r.username).toLowerCase());
+      return s && s.start > t.cr && Date.now() - (s.upd || s.start) < 15 * 60000 ? s : null;
+    }
     function ntItem(t, i) {
       const wrap = el("div", "near rise"); wrap.style.setProperty("--i", String(Math.min(i, 8))); wrap.style.padding = "0";
-      const sla = ntSla(t), open = ntState.open === t.id;
+      const sla = ntSla(t), open = ntState.open === t.id, back = NT_ACTIVE.test(t.status) ? ntBack(t) : null;
       const b = el("button", "item"); b.type = "button"; b.setAttribute("aria-expanded", String(open));
-      b.append(el("span", `dot ${sla !== null ? "down" : NT_ACTIVE.test(t.status) ? "drop" : "ok"}`), el("span", "t", t.customerName || t.ticketId),
+      b.append(el("span", `dot ${back || !NT_ACTIVE.test(t.status) ? "ok" : sla !== null ? "down" : "drop"}`), el("span", "t", t.customerName || t.ticketId),
         el("span", "r", `${t.ticketId} · ${ntAge(t.cr)}`),
-        el("span", "s", `${sla !== null ? `Lewat SLA · ${sla} j tanpa update · ` : ""}${t.status} · ${t.category || "—"} · ${t.priority || "—"} · ${String(t.issue || "").split("\n")[0].slice(0, 90)}`));
+        el("span", "s", `${back ? `Online lagi sejak ${ntWhen(back.start)} · ` : ""}${sla !== null ? `Lewat SLA · ${sla} j tanpa update · ` : ""}${t.status} · ${t.category || "—"} · ${t.priority || "—"} · ${String(t.issue || "").split("\n")[0].slice(0, 90)}`));
       b.onclick = () => { ntState.open = open ? null : t.id; drawBody(); }; wrap.append(b);
       if (!open) return wrap;
       const body = el("div"); body.style.padding = "0 12px 12px";
