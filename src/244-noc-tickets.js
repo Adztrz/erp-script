@@ -7,7 +7,7 @@
     // team leader's notice happen exactly as they do there. Each asks for a second click first.
     const NT_GO = "erpDock.ntGo", NT_ACTIVE = /^(Terbuka|Sedang Diproses)$/;
     let ntData = null, ntLoading = null; // { at, list, err }
-    const ntState = { tab: "aktif", q: "", open: null, arms: {}, msg: null, run: null, sum: {} };
+    const ntState = { tab: "aktif", q: "", open: null, arms: {}, msg: null, run: null, sum: {}, done: {} };
     const tsMs = (v) => (v?.seconds ? v.seconds * 1000 : typeof v === "string" ? Date.parse(v) || 0 : typeof v === "number" ? v : 0);
     // the page's rule: hours past SLA since the last update, or null when within it (or closed)
     const ntSla = (t) => { const h = (Date.now() - (t.up || t.cr)) / 3600000;
@@ -18,6 +18,7 @@
       const q = (extra, n) => api(`/api/pg-read/tickets?where=${encodeURIComponent("assignedTo:Tim NOC")}${extra}&limit=${n}&orderBy=${encodeURIComponent("createdAt:desc")}`).then((j) => j.data || []);
       return (ntLoading ||= Promise.all([q("", 500), q(`&where=${encodeURIComponent("status:Terbuka")}`, 2000), q(`&where=${encodeURIComponent("status:Sedang Diproses")}`, 2000)])
         .then((parts) => { const seen = new Map(); for (const t of parts.flat()) seen.set(t.id, { ...t, cr: tsMs(t.createdAt), up: tsMs(t.updatedAt) });
+          for (const [id, m] of ntMarks) { if (Date.now() - m.at > 10 * 60000) { ntMarks.delete(id); continue; } const t = seen.get(id); if (t) Object.assign(t, m.patch); }
           return (ntData = { at: Date.now(), list: [...seen.values()].sort((a, b) => b.cr - a.cr) }); })
         .catch((err) => (ntData = { at: Date.now(), list: ntData?.list || [], err: err.message }))
         .finally(() => { ntLoading = null; }));
@@ -84,6 +85,9 @@
       const s = lv.by.get(String(r.username).toLowerCase());
       return s && s.start > t.cr && Date.now() - (s.upd || s.start) < 15 * 60000 ? s : null;
     }
+    // what the Dock just did to a ticket, laid over the list's copy (which can lag a minute or two) for 10 minutes
+    const ntMarks = new Map();
+    function ntMark(id, patch) { ntMarks.set(id, { patch, at: Date.now() }); for (const t of ntData?.list || []) if (t.id === id) Object.assign(t, patch); }
     function ntItem(t, i) {
       const wrap = el("div", "near rise"); wrap.style.setProperty("--i", String(Math.min(i, 8))); wrap.style.padding = "0";
       const sla = ntSla(t), open = ntState.open === t.id, back = NT_ACTIVE.test(t.status) ? ntBack(t) : null;
@@ -101,6 +105,8 @@
       body.append(dl);
       if (ntState.sum[t.id]) { const sb = el("div", "pw msg"); sb.textContent = ntState.sum[t.id]; const se = el("div", "eyebrow"); se.style.margin = "8px 0 4px"; se.append("AI summary"); body.append(se, sb); }
       if (ntState.run?.id === t.id) body.append(el("p", "note ld", ntState.run.text));
+      else if (ntState.run) body.append(el("p", "note", `Wait: ${ntState.run.tid || "another ticket"} is being done first (${ntState.run.auto ? "auto-close" : "your last action"}). The buttons come back when it's finished.`));
+      if (ntState.done[t.id]) body.append(el("p", `note ${ntState.done[t.id].bad ? "late" : ""}`, ntState.done[t.id].text));
       const acts = el("div", "actions"), arm = (ntState.arms[t.id] ||= {});
       const act = (key, label, armed, what) => { arm[key] ||= { armed: 0 };
         const x = armButton(arm[key], label, armed, () => { arm[key].armed = 0; ntRun(t, what); }, () => drawBody(), `nt${t.id}${key}`);
@@ -129,20 +135,26 @@
     // opens, and the ERP's own button is pressed there; the ERP's own message (its toast) is what the Dock reports ----
     let ntFrame = null;
     const NT_DONE = /Tiket Diselesaikan|Tiket Dieskalasi|Auto-close ditahan|Tahanan auto-close dilepas|Gagal [A-Z]/;
-    function pressIn(w, node) { for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) node.dispatchEvent(new (t.startsWith("pointer") ? w.PointerEvent : w.MouseEvent)(t, { bubbles: true, cancelable: true, button: 0 })); }
+    // the page's own click (a made-up click event was ignored by the ticket window's buttons): pointer/mouse down and up
+    // first for the controls that listen to those, then the element's real click
+    function pressIn(w, node) {
+      for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup"]) try { node.dispatchEvent(new (t.startsWith("pointer") ? w.PointerEvent : w.MouseEvent)(t, { bubbles: true, cancelable: true, button: 0 })); } catch { /* fine */ }
+      node.click();
+    }
     function ntRun(t, what) {
       if (ntFrame) return Promise.resolve({ bad: true, text: "busy" });
       let settle; const result = new Promise((ok) => { settle = ok; });
       const tid = t.ticketId, doing = { tutup: "Closing it as normal again", eskalasi: "Escalating it to the field team", tahan: "Switching the auto-close hold", ringkasan: "Asking the ERP's AI for a summary" }[what];
-      ntState.msg = null; ntState.run = { id: t.id, text: `${doing}: the ERP's Tiket page is opening in the background…` }; drawBody();
+      ntState.msg = null; ntState.run = { id: t.id, tid, auto: !!ntAutoBusy, text: `${doing}: the ERP's Tiket page is opening in the background…` }; drawBody();
       const f = document.createElement("iframe"); f.name = "erp-dock-bg"; f.tabIndex = -1; f.setAttribute("aria-hidden", "true");
       f.style.cssText = "position:fixed;left:-3000px;top:0;width:1280px;height:800px;border:0;opacity:0;pointer-events:none";
       f.src = `/tickets?cari=${encodeURIComponent(tid)}&rekam=${encodeURIComponent(t.id)}`;
       document.body.append(f); ntFrame = f;
-      const t0 = Date.now(); let rowAt = 0, btnAt = 0;
+      const t0 = Date.now(); let rowAt = 0, btnAt = 0, dlgAt = 0, presses = 0;
       const step = (text) => { if (ntState.run) { ntState.run.text = text; if (view.mode === "tickets") drawBody(); } };
       const finish = (text, bad, sum) => {
-        clearInterval(iv); f.remove(); ntFrame = null; ntState.run = null; ntState.msg = { text, bad }; settle({ bad, text });
+        clearInterval(iv); f.remove(); ntFrame = null; ntState.run = null; ntState.msg = { text, bad }; ntState.done[t.id] = { text, bad }; settle({ bad, text });
+        if (!bad && btnAt && (what === "tutup" || what === "eskalasi")) ntMark(t.id, what === "tutup" ? { status: "Terselesaikan" } : { assignedTo: "(dieskalasi)" });
         if (sum) ntState.sum[t.id] = sum;
         if (btnAt && !bad && what !== "ringkasan") {
           shiftNote("tiket", `Tiket ${tid} ${what === "tutup" ? "ditutup (sudah normal, remote)" : what === "eskalasi" ? "dieskalasi ke teknisi" : "tahan auto-close diubah"}`, tid);
@@ -151,9 +163,16 @@
         if (view.mode === "tickets") drawBody();
       };
       const iv = setInterval(() => {
-        let d, w; try { d = f.contentDocument; w = f.contentWindow; } catch { return; } if (!d?.body || !w) return;
+        let d = null, w = null; try { d = f.contentDocument; w = f.contentWindow; } catch { /* not readable yet */ }
         if (Date.now() - t0 > 60000) return finish(btnAt ? `${tid}: pressed, but the ERP showed no message within a minute. Refresh the list to see whether it went through.` : `${tid}: the Tiket page didn't show this ticket within a minute. Nothing was changed.`, true);
+        if (!d?.body || !w) return;
         const dlg = [...d.querySelectorAll('[role="dialog"]')].find((x) => x.textContent.includes(`Detail Tiket: ${tid}`));
+        const want = { tutup: /^Sudah Normal \(Tutup\)$/, eskalasi: /^Eskalasi ke Teknisi$/, tahan: /Auto-Close$/, ringkasan: /^Buat Ringkasan$/ }[what];
+        if (btnAt && dlg && presses < 3 && Date.now() - btnAt > 3500) { // pressed, but the ERP didn't start (the window redrew under the press): again
+          const again = [...dlg.querySelectorAll("button")].find((b) => want.test(b.textContent.trim()));
+          const working = dlg.querySelector(".animate-spin") || again?.disabled;
+          if (again && !working && !(what === "ringkasan" && dlg.querySelector('[class*="bg-blue-50"]'))) { presses++; btnAt = Date.now(); pressIn(w, again); return; }
+        }
         if (btnAt) { // pressed: wait for the ERP's own answer
           if (what === "ringkasan") {
             const box = dlg?.querySelector('[class*="bg-blue-50"]'); const txt = box?.innerText.trim();
@@ -170,27 +189,27 @@
           if (row) { rowAt = Date.now(); step(`${doing}: opening ${tid}…`); pressIn(w, row); }
           return;
         }
-        const want = { tutup: /^Sudah Normal \(Tutup\)$/, eskalasi: /^Eskalasi ke Teknisi$/, tahan: /Auto-Close$/, ringkasan: /^Buat Ringkasan$/ }[what];
+        dlgAt ||= Date.now(); if (Date.now() - dlgAt < 1500) return; // let the window finish opening and loading first
         const btn = [...dlg.querySelectorAll("button")].find((b) => want.test(b.textContent.trim()));
         if (!btn) return finish(`${tid}: the ERP doesn't offer that for this ticket now (already closed or escalated?). Nothing was changed.`, true);
         if (btn.disabled) return;
-        btnAt = Date.now(); step(`${doing}: pressed "${btn.textContent.trim()}", waiting for the ERP…`); pressIn(w, btn);
+        btnAt = Date.now(); presses = 1; step(`${doing}: pressed "${btn.textContent.trim()}", waiting for the ERP…`); pressIn(w, btn);
       }, 400);
       return result;
     }
     // a ticket with no SPK: the same fields the ERP's "Sudah Normal (Tutup)" writes on the ticket (status, resolvedAt,
     // resolvedBy, updatedAt), without the SPK half it has nothing to do with
     async function ntCloseNoSpk(t) {
-      ntState.msg = null; ntState.run = { id: t.id, text: "Closing it…" }; drawBody();
+      ntState.msg = null; ntState.run = { id: t.id, tid: t.ticketId, auto: !!ntAutoBusy, text: "Closing it…" }; drawBody();
       try {
         const db = fsDb() || ls.get("erpDock.fsDb", null); if (!db) throw new Error("Firestore not seen yet: open any ERP page first");
         await fsCall(`${db}/documents:commit`, { writes: [{ update: { name: `${db}/documents/tickets/${t.id}`, fields: { status: { stringValue: "Terselesaikan" }, resolvedBy: { stringValue: "NOC (Remote)" } } },
           updateMask: { fieldPaths: ["status", "resolvedBy"] }, currentDocument: { exists: true },
           updateTransforms: [{ fieldPath: "resolvedAt", setToServerValue: "REQUEST_TIME" }, { fieldPath: "updatedAt", setToServerValue: "REQUEST_TIME" }] }] });
         shiftNote("tiket", `Tiket ${t.ticketId} ditutup (tanpa SPK)`, t.ticketId);
-        ntState.msg = { text: `${t.ticketId} closed (Terselesaikan, by NOC (Remote)).` };
+        ntState.msg = ntState.done[t.id] = { text: `${t.ticketId} closed (Terselesaikan, by NOC (Remote)).` }; ntMark(t.id, { status: "Terselesaikan" });
         ntState.open = null; await ntLoad(true);
-      } catch (err) { ntState.msg = { bad: true, text: `${t.ticketId} not closed: ${err.message}` }; }
+      } catch (err) { ntState.msg = ntState.done[t.id] = { bad: true, text: `${t.ticketId} not closed: ${err.message}` }; }
       ntState.run = null; if (view.mode === "tickets") drawBody();
       return ntState.msg;
     }
