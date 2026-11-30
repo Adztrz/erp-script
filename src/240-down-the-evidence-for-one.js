@@ -17,6 +17,7 @@
         else {
           const acts = el("div", "actions"), c = el("button", "btn", "Copy summary"); c.type = "button"; c.onclick = () => copy(text, c); acts.append(c);
           const now = el("button", "btn", "Check now"); now.type = "button"; now.onclick = async () => { now.disabled = true; now.textContent = "Reading the sessions…"; live = null; await liveSessions().catch(() => {}); hist.delete(r.username); start(); }; acts.append(now);
+          const tk = el("button", "btn", "Open ticket"); tk.type = "button"; tk.title = "The ERP's Buat Tiket form, with this summary as the description"; tk.onclick = () => openTicket(r, text); acts.append(tk);
           out.push(acts);
           if (!d.dl) out.push(el("p", "note", "The drop log starts with the next reading (every 15 minutes while an ERP tab is open), so times show from then on."));
         }

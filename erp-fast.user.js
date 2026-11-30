@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.41.4
+// @version      3.42.0
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -4420,6 +4420,7 @@
         else {
           const acts = el("div", "actions"), c = el("button", "btn", "Copy summary"); c.type = "button"; c.onclick = () => copy(text, c); acts.append(c);
           const now = el("button", "btn", "Check now"); now.type = "button"; now.onclick = async () => { now.disabled = true; now.textContent = "Reading the sessions…"; live = null; await liveSessions().catch(() => {}); hist.delete(r.username); start(); }; acts.append(now);
+          const tk = el("button", "btn", "Open ticket"); tk.type = "button"; tk.title = "The ERP's Buat Tiket form, with this summary as the description"; tk.onclick = () => openTicket(r, text); acts.append(tk);
           out.push(acts);
           if (!d.dl) out.push(el("p", "note", "The drop log starts with the next reading (every 15 minutes while an ERP tab is open), so times show from then on."));
         }
@@ -4577,6 +4578,67 @@
       box.append(acts); return box;
     }
 
+    // ---- Open ticket: the ERP's own "Buat Tiket" form, already filled for this customer ----
+    // From 1 Dec 2026 every customer disturbance needs a ticket (NOC & CS KPI). The ERP's form does the real work (the
+    // ticket and its SPK together, team routing, the duplicate-SPK check), so the Dock doesn't write tickets itself: it opens
+    // Tiket → "Buat Tiket Baru", writes the description, and picks the customer as soon as you choose a customer-type
+    // "Jenis Kendala". You check it, choose the priority/team if needed, and press "Kirim Tiket" yourself.
+    const TICKET_GO = "erpDock.ticket", TICKET_PATH = "/tickets";
+    function openTicket(r, issue) {
+      const text = issue || `Gangguan pelanggan ${r.nama || r.username} (${r.username}): `;
+      sessionStorage.setItem(TICKET_GO, JSON.stringify({ name: r.nama || "", user: r.username || "", docId: r.customerDocId || "", issue: text, at: Date.now() }));
+      close();
+      if (location.pathname === TICKET_PATH) return void ticketFill();
+      if (window.next?.router?.push) window.next.router.push(TICKET_PATH); else location.assign(TICKET_PATH);
+    }
+    const typeInto = (node, v) => { const proto = node.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, "value").set.call(node, v); node.dispatchEvent(new Event("input", { bubbles: true })); };
+    // the customer's id in the form's list ("Name (id)"): the ERP's own search, matched by the customer's document id
+    async function ticketCustomerId(t) {
+      if (t.id !== undefined) return t.id;
+      const q = t.name || t.user; if (!q) return (t.id = null);
+      const j = await api(`/api/customers/cari?q=${encodeURIComponent(q)}&limit=30`).catch(() => null), rows = j?.data || [];
+      const hit = rows.find((x) => t.docId && x.firebaseId === t.docId) || (rows.length === 1 ? rows[0] : null);
+      return (t.id = hit ? String(hit.id) : null);
+    }
+    let ticketBusy = false;
+    async function ticketFill() {
+      let t; try { t = JSON.parse(sessionStorage.getItem(TICKET_GO)); } catch { return; }
+      if (!t || location.pathname !== TICKET_PATH || ticketBusy) return;
+      if (Date.now() - t.at > 5 * 60000) return void sessionStorage.removeItem(TICKET_GO); // a form left open this long is yours now
+      ticketBusy = true;
+      try {
+        const dlg = [...document.querySelectorAll('[role="dialog"]')].find((d) => /Buat Tiket Kendala Baru/.test(d.textContent));
+        if (!dlg) { // the form isn't open yet: press "Buat Tiket Baru" once the page has drawn it
+          const b = document.querySelector('[data-panduan="tiket-tombol-buat"]') || [...document.querySelectorAll("button")].find((x) => /Buat Tiket Baru/.test(x.textContent));
+          if (b && !t.opened) { t.opened = true; sessionStorage.setItem(TICKET_GO, JSON.stringify(t)); press(b); }
+          else if (!b && Date.now() - t.at > 20000) sessionStorage.removeItem(TICKET_GO); // no button for this account: nothing to fill
+          return;
+        }
+        const issue = dlg.querySelector("#issue");
+        if (issue && !t.wrote) { // the form keeps its last text: replace it when it's empty or the Dock's own, never your typing
+          const v = issue.value.trim(); if (!v || v === sessionStorage.getItem(TICKET_GO + ".last")) { typeInto(issue, t.issue); sessionStorage.setItem(TICKET_GO + ".last", t.issue.trim()); }
+          t.wrote = true; sessionStorage.setItem(TICKET_GO, JSON.stringify(t)); }
+        const pick = dlg.querySelector("#customerId");
+        if (!pick) { // the customer field shows only for a customer-type "Jenis Kendala": open that list for you, once
+          const type = dlg.querySelector("#ticketType");
+          if (type && !t.typeShown && /Pilih jenis/i.test(type.textContent)) { t.typeShown = true; sessionStorage.setItem(TICKET_GO, JSON.stringify(t)); press(type); }
+          return;
+        }
+        if (!/Ketik untuk mencari|Memuat/i.test(pick.textContent)) return void sessionStorage.removeItem(TICKET_GO); // a customer is chosen: done
+        const id = await ticketCustomerId(t);
+        if (pick.getAttribute("aria-expanded") !== "true") press(pick);
+        await new Promise((ok) => setTimeout(ok, 150));
+        const search = [...document.querySelectorAll("[cmdk-input]")].find((i) => /Cari nama \/ ID pelanggan/i.test(i.placeholder || ""));
+        if (!search) return;
+        if (search.value !== (t.name || t.user)) typeInto(search, t.name || t.user);
+        const items = [...document.querySelectorAll("[cmdk-item]")].filter((x) => search.closest("[cmdk-root]")?.contains(x));
+        const item = id ? items.find((x) => x.textContent.includes(`(${id})`)) : items.length === 1 ? items[0] : null;
+        if (item) { press(item); sessionStorage.removeItem(TICKET_GO); }
+        else if (id === null && items.length > 1) sessionStorage.removeItem(TICKET_GO); // several with this name: the list is open for you to choose
+      } finally { ticketBusy = false; }
+    }
+    setInterval(() => { if (location.pathname === TICKET_PATH && sessionStorage.getItem(TICKET_GO)) ticketFill(); }, 500);
     // ---- Path: the way from a customer to the internet ----
     // The ERP's router map (Network → Topology → Router map): every router, switch and OLT, the links between them with
     // which end is upstream, dead ports, and each linked port's traffic now (the map reads it every few seconds). From
@@ -5194,7 +5256,7 @@
       const tech = techBox(r);
       const acts = el("div", "actions rise"); acts.style.setProperty("--i", "2");
       const act = (label, fn, primary) => { const b = el("button", `btn${primary ? " primary" : ""}`, label); b.type = "button"; b.onclick = fn; acts.append(b); };
-      act("Open in LDN", () => openIn.ldn(r), true); act("Remote ↗", () => remoteGo(r)); act("Invoices", () => openIn.invoices(r)); act("Map Terpadu", () => openIn.map(r)); act("Master", () => openIn.master(r));
+      act("Open in LDN", () => openIn.ldn(r), true); act("Remote ↗", () => remoteGo(r)); act("Invoices", () => openIn.invoices(r)); act("Map Terpadu", () => openIn.map(r)); act("Master", () => openIn.master(r)); act("Open ticket", () => openTicket(r));
       const loc = where(r); if (loc) { const a = el("a", "btn", "Google Maps"); a.href = `https://www.google.com/maps?q=${loc.lat},${loc.lng}`; a.target = "_blank"; a.rel = "noreferrer"; acts.append(a); }
       const link = linkBox(r), lb = el("button", "btn", "1× link"); lb.type = "button"; lb.onclick = () => link.send();
       lb.title = !r.customerDocId ? "Needs the customer list refreshed (LDN → Pelanggan → Update)" : !digits(r.phone) ? "No phone number: the ERP needs one to send the link" : "Make the one-click login link and send it on WhatsApp, as Master Pelanggan does";

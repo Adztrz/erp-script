@@ -52,6 +52,10 @@ Apart from paying (the card's Pay and Bulk Lunas) and the outage radar, it never
 Colours everywhere in the Dock and on its maps: online green, isolir red, offline white; red also marks an alarm (critical signal, a port mostly down, stale data) and amber a warning.
 
 
+### Open ticket
+
+From 1 December every customer disturbance needs a ticket. **Open ticket** on the customer card (and in the card's **Down?** box, where the summary becomes the description) opens the ERP's own Tiket → "Buat Tiket Baru" form, already filled: the description is written (`Gangguan pelanggan CONTOH (budi0101): …`) and the "Jenis Kendala" list is opened for you. Choose a customer type such as Gangguan Pelanggan and the customer is picked for you: the exact one, matched through the ERP's own customer search, even when several share the name. Check it, set the priority or team if needed, and press **Kirim Tiket** yourself. The Dock never sends a ticket: the ERP's form makes the SPK with it, routes it to the team and warns about a duplicate SPK, as always.
+
 ### Aktivasi helper
 
 In Technical → Antrean Aktivasi, the ⚡ activation form stays exactly as the ERP made it. While it's open, the Dock button gets a white dot; pressing it opens the activation helper next to the button (press again or × to close), without closing the form:
