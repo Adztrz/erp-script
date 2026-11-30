@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.44.1
+// @version      3.45.0
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -4684,13 +4684,24 @@
         const b = el("button", null, `${label} ${n}`); b.type = "button"; b.setAttribute("aria-pressed", String(ntState.tab === k));
         b.onclick = () => { ntState.tab = k; drawBody(); }; tabs.append(b); }
       out.push(tabs);
+      { const on = ntAutoOn(), row = el("div", "note"), b = el("button", "btn", on ? "Auto-close: on" : "Auto-close: off"); b.type = "button"; b.setAttribute("aria-pressed", String(on));
+        b.onclick = () => { ls.set(NT_AUTO, !on); drawBody(); };
+        row.append(b, ` ${on ? "Every 5 minutes, an open \"internet mati / offline\" ticket is closed once its customer has been back online for 15 minutes (logged in after the report, still on now). Slow-internet and other tickets stay open; a ticket on hold (Tahan Auto-Close) is left alone." : "Off: tickets stay open until closed by hand."}`);
+        row.style.margin = "0 6px 8px"; out.push(row);
+        const ap = ntState.autoPicks;
+        if (!ap || Date.now() - ap.at > 5 * 60000) { if (!ntAutoBusy) ntAutoRound(); }
+        else if (ap.list.length) { const d = el("details", "note"); d.style.margin = "0 6px 8px"; d.append(el("summary", null, `${on ? "Closing at the next round" : "Would close now"}: ${ap.list.length} (customer back online)`));
+          for (const x of ap.list) d.append(el("div", null, `${x.tid} · ${x.name} · ${x.why}`)); out.push(d); }
+        const done = ls.get(NT_AUTO_LOG, []).filter((x) => Date.now() - x.at < 24 * 3600000);
+        if (done.length) { const d = el("details", "note"); d.style.margin = "0 6px 8px"; d.append(el("summary", null, `Auto-closed in the last 24 hours: ${done.length}`));
+          for (const x of done.slice(0, 30)) d.append(el("div", null, `${hhmm(x.at)} · ${x.tid} · ${x.name} · ${x.why}`)); out.push(d); } }
       const q = el("input", "field"); q.placeholder = "Cari ID / nama / masalah"; q.value = ntState.q; q.style.margin = "0 6px 8px"; q.style.width = "calc(100% - 12px)";
       q.oninput = () => { ntState.q = q.value; const pos = q.selectionStart; drawBody(); const n = document.querySelector(".erp-dock input.nt-q"); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
       q.classList.add("nt-q"); out.push(q);
       const needle = fold(ntState.q.trim());
       let list = ntState.tab === "aktif" ? active : ntState.tab === "lewat" ? late : ntState.tab === "selesai" ? all.filter((t) => t.status === "Terselesaikan") : all;
       if (needle) list = list.filter((t) => fold(`${t.ticketId} ${t.customerName} ${t.issue} ${t.category}`).includes(needle));
-      if (ntState.tab === "aktif" || ntState.tab === "lewat") list = [...list].sort((a, b) => (ntSla(b) ?? -1) - (ntSla(a) ?? -1) || a.cr - b.cr); // longest past SLA first, then oldest
+      list = [...list].sort((a, b) => b.cr - a.cr); // newest first
       if (!list.length) out.push(el("p", "note", needle ? "No ticket matches." : ntState.tab === "aktif" ? "Tim NOC has no open tickets." : "Nothing here."));
       out.push(el("p", "note", `Every open ticket of Tim NOC, and the newest 500 of the rest · read ${ntAge(ntData.at)} ago`));
       list.slice(0, 80).forEach((t, i) => out.push(ntItem(t, i)));
@@ -4744,7 +4755,8 @@
     const NT_DONE = /Tiket Diselesaikan|Tiket Dieskalasi|Auto-close ditahan|Tahanan auto-close dilepas|Gagal [A-Z]/;
     function pressIn(w, node) { for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) node.dispatchEvent(new (t.startsWith("pointer") ? w.PointerEvent : w.MouseEvent)(t, { bubbles: true, cancelable: true, button: 0 })); }
     function ntRun(t, what) {
-      if (ntFrame) return;
+      if (ntFrame) return Promise.resolve({ bad: true, text: "busy" });
+      let settle; const result = new Promise((ok) => { settle = ok; });
       const tid = t.ticketId, doing = { tutup: "Closing it as normal again", eskalasi: "Escalating it to the field team", tahan: "Switching the auto-close hold", ringkasan: "Asking the ERP's AI for a summary" }[what];
       ntState.msg = null; ntState.run = { id: t.id, text: `${doing}: the ERP's Tiket page is opening in the background…` }; drawBody();
       const f = document.createElement("iframe"); f.name = "erp-dock-bg"; f.tabIndex = -1; f.setAttribute("aria-hidden", "true");
@@ -4754,7 +4766,7 @@
       const t0 = Date.now(); let rowAt = 0, btnAt = 0;
       const step = (text) => { if (ntState.run) { ntState.run.text = text; if (view.mode === "tickets") drawBody(); } };
       const finish = (text, bad, sum) => {
-        clearInterval(iv); f.remove(); ntFrame = null; ntState.run = null; ntState.msg = { text, bad };
+        clearInterval(iv); f.remove(); ntFrame = null; ntState.run = null; ntState.msg = { text, bad }; settle({ bad, text });
         if (sum) ntState.sum[t.id] = sum;
         if (btnAt && !bad && what !== "ringkasan") {
           shiftNote("tiket", `Tiket ${tid} ${what === "tutup" ? "ditutup (sudah normal, remote)" : what === "eskalasi" ? "dieskalasi ke teknisi" : "tahan auto-close diubah"}`, tid);
@@ -4788,6 +4800,7 @@
         if (btn.disabled) return;
         btnAt = Date.now(); step(`${doing}: pressed "${btn.textContent.trim()}", waiting for the ERP…`); pressIn(w, btn);
       }, 400);
+      return result;
     }
     // a ticket with no SPK: the same fields the ERP's "Sudah Normal (Tutup)" writes on the ticket (status, resolvedAt,
     // resolvedBy, updatedAt), without the SPK half it has nothing to do with
@@ -4803,6 +4816,7 @@
         ntState.open = null; await ntLoad(true);
       } catch (err) { ntState.msg = { bad: true, text: `${t.ticketId} not closed: ${err.message}` }; }
       ntState.run = null; if (view.mode === "tickets") drawBody();
+      return ntState.msg;
     }
     // to the Tiket page with this ticket's own link, then its detail window, then (when asked) the ERP's button there
     function ntGo(t, what) {
@@ -4847,6 +4861,54 @@
       return b;
     }
     setInterval(() => { if (view.mode === "tickets" && !document.hidden && document.querySelector(".erp-dock")) ntLoad(true).then(() => view.mode === "tickets" && !document.activeElement?.classList.contains("nt-q") && drawBody()); }, 60000);
+
+    // ---- Auto-close: a "down" ticket whose customer is back online ----
+    // Every 5 minutes (one ERP tab does it, with a lock), each open Tim NOC ticket that reports the line as down (mati,
+    // offline, putus, tidak bisa konek; not slow internet, WiFi or anything else) is closed when its customer is in the Dock's
+    // list and has a RADIUS session that started after the ticket was made, has been up 15 minutes and is still being
+    // updated. Read again from the ERP just before: still open and not on hold (autoPulih.tahan). With an SPK it's the ERP's
+    // own "Sudah Normal (Tutup)" (unseen Tiket page); without one, the same ticket fields. A few per round, one at a time.
+    const NT_AUTO = "erpDock.ntAuto", NT_AUTO_LOG = "erpDock.ntAutoLog", NT_AUTO_LOCK = "erpDock.ntAutoLock";
+    const ntAutoOn = () => ls.get(NT_AUTO, true);
+    const NT_DOWN = /\b(mati|offline|putus|terputus|tidak (bisa|dapat) (konek|terhubung|internet|connect)|gak bisa|ga bisa|tidak ada (internet|sinyal|koneksi)|no internet|los\b|lampu merah)/i;
+    const NT_NOT = /lambat|lemot|lelet|buffer|lag\b|ping|wifi|wi-fi|sandi|password|ganti|pindah|pencabutan|isolir|tagihan|bayar|upgrade|paket/i;
+    let ntAutoBusy = false;
+    async function ntAutoRound() {
+      if (ntAutoBusy || ntFrame) return;
+      const doClose = ntAutoOn(); // off: only works out which ones it would close (shown in Tiket NOC)
+      const lock = ls.get(NT_AUTO_LOCK, null); if (doClose && lock && lock.tab !== ntTabId && Date.now() - lock.at < 6 * 60000) return; // another ERP tab is doing it
+      if (doClose) ls.set(NT_AUTO_LOCK, { tab: ntTabId, at: Date.now() });
+      ntAutoBusy = true;
+      try {
+        await Promise.all([ntLoad(true), data(), liveSessions()]);
+        if (!ntData?.list || !customers || !live) return;
+        const byDoc = new Map(customers.filter((r) => r.customerDocId).map((r) => [r.customerDocId, r]));
+        const picks = [];
+        for (const t of ntData.list) {
+          if (!NT_ACTIVE.test(t.status) || t.assignedTo !== "Tim NOC") continue;
+          const text = `${t.issue || ""} ${t.category || ""}`; if (!NT_DOWN.test(text) || NT_NOT.test(t.issue || "")) continue;
+          const r = byDoc.get(t.customerId); if (!r?.username) continue;
+          const s = live.by.get(String(r.username).toLowerCase()); if (!s) continue;
+          const upMin = s.up / 60, fresh = Date.now() - (s.upd || s.start) < 15 * 60000;
+          if (s.start > t.cr && upMin >= 15 && fresh) picks.push({ t, r, why: `online again since ${ntWhen(s.start)} (${ntAge(s.start)})` });
+        }
+        ntState.autoPicks = { at: Date.now(), list: picks.map(({ t, r, why }) => ({ tid: t.ticketId, name: r.nama || r.username, why })) };
+        if (view.mode === "tickets") drawBody();
+        if (!doClose) return;
+        const log = ls.get(NT_AUTO_LOG, []);
+        for (const { t, r, why } of picks.slice(0, 5)) {
+          if (!ntAutoOn()) break;
+          const db = fsDb() || ls.get("erpDock.fsDb", null); if (!db) break;
+          const doc = await fsCall(`${db}/documents/tickets/${t.id}`).catch(() => null); if (!doc?.fields) continue; // read it fresh
+          const f = doc.fields, st = fromFs(f.status), hold = f.autoPulih?.mapValue?.fields?.tahan?.booleanValue === true;
+          if (!NT_ACTIVE.test(st || "") || hold || fromFs(f.assignedTo) !== "Tim NOC") continue;
+          const res = t.workOrderId ? await ntRun(t, "tutup") : await ntCloseNoSpk(t);
+          if (!res?.bad) { log.unshift({ at: Date.now(), tid: t.ticketId, name: r.nama || r.username, why }); ls.set(NT_AUTO_LOG, log.filter((x) => Date.now() - x.at < 3 * 24 * 3600000).slice(0, 200)); }
+        }
+      } catch { /* the next round tries again */ } finally { ntAutoBusy = false; if (doClose) ls.set(NT_AUTO_LOCK, { tab: ntTabId, at: Date.now() }); }
+    }
+    const ntTabId = Math.random().toString(36).slice(2);
+    setTimeout(ntAutoRound, 90000); setInterval(ntAutoRound, 5 * 60000);
     // ---- Path: the way from a customer to the internet ----
     // The ERP's router map (Network → Topology → Router map): every router, switch and OLT, the links between them with
     // which end is upstream, dead ports, and each linked port's traffic now (the map reads it every few seconds). From
