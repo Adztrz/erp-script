@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.47.0
+// @version      3.48.0
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -5491,144 +5491,267 @@
         background: #2a2d30; color: #e9e1dc; box-shadow: 0 0 0 2px #07090b; pointer-events: none; }
       .erp-dock-fab .jgb.amber { background: #e0b252; color: #1a1305; } .erp-dock-fab .jgb.red { background: #e5484d; color: #fff; }`;
       (document.head || document.documentElement).append(css); }
-    // ---- Chat: an Inbox WA conversation in a floating panel, opened from the Dock ----
-    // Jam jaga's waiting chats, the customer card ("Chat") and Tiket NOC open the conversation here, without leaving the
-    // page: the last messages (text, photos, shared locations), a reply box with the quick replies, and Send. It uses the
-    // Inbox WA's own calls: the messages (read only), "dibaca" when the panel is opened (as opening the chat in Inbox WA
-    // does), and "balas" to send as you, with the ERP's own greeting and signature unless "Tanpa salam" is ticked.
-    // Up to three panels side by side; "–" folds one into a bubble. Outside WhatsApp's 24-hour window a reply needs a
-    // paid template, so the panel says so and links to Inbox WA instead of sending.
-    const chats = new Map(); // id → { id, el, msgs, last, info, min, timer, busy, err }
+    // ---- Chat: Inbox WA conversations in one window in the middle of the screen, opened from the Dock ----
+    // Jam jaga's waiting chats, the customer card ("Chat"), Jam jaga's "no ticket yet" rows and Tiket NOC open a
+    // conversation here without leaving the page. One window, as wide as the page's content (Papan Pengumuman's width),
+    // centred; each open chat is a tab (up to five). Photos open full size on a click; videos, voice notes and documents
+    // load on a click (play / save). Files go out by the attach button, by dragging them onto the window, or by pasting a
+    // picture; each is shown first in a tray, then sent with the text as its caption. It uses Inbox WA's own calls: the
+    // messages (read only), "dibaca" when a chat is shown (as opening it in Inbox WA does), "balas" and "kirim-media" to
+    // send as you. Replies go without the ERP's greeting by default ("Tanpa salam", remembered). Outside WhatsApp's
+    // 24-hour window a reply needs a paid template, so the window says so and links to Inbox WA instead of sending.
+    const CH_SALAM = "erpDock.chatSalam";
+    const IC = { // drawn icons (24 grid, stroke)
+      clip: "M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7L10 17.7a1.7 1.7 0 0 1-2.4-2.4l8-8",
+      out: "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
+      fold: "M5 12h14", x: "M6 6l12 12M18 6L6 18", play: "M8 5v14l11-7z", file: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5",
+      pin: "M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z", send: "M4 12l16-8-6 16-3-7z",
+    };
+    const chw = { el: null, tabs: [], cur: null, min: false, timer: null }; // the window; tabs: [{ id, title, msgs, last, info, err, draft, files, busy }]
     const chatTime = (t) => { const d = new Date(t); return d.toDateString() === new Date().toDateString() ? hhmm(d) : d.toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
+    const noSalam = () => ls.get(CH_SALAM, true); // true = "Tanpa salam"
     async function chatFor(phone) { // a customer's chat id from their number (the Inbox WA's own search)
       const d = String(phone || "").replace(/\D/g, "").replace(/^0/, "62"); if (d.length < 9) return null;
       const j = await api(`/api/wa/inbox?cari=${encodeURIComponent(d)}&limit=5`).catch(() => null);
       return (j?.percakapan || []).find((c) => String(c.wa_id).replace(/\D/g, "") === d)?.id ?? null;
     }
-    function chatOpen(id, title) {
-      if (id == null) return;
-      close(); // the Dock makes way, as it does when it takes you somewhere
-      let c = chats.get(id);
-      if (c) { c.min = false; c.el.classList.remove("min"); chatDraw(c); chatRead(c); return; }
-      if (chats.size >= 3) { const oldest = [...chats.values()][0]; chatClose(oldest); }
-      c = { id, el: el("section", "erp-chat"), msgs: [], last: 0, info: null, min: false, title: title || "Chat", err: "", draft: "", noGreet: false };
-      c.el.setAttribute("aria-label", `WhatsApp chat ${c.title}`);
-      chats.set(id, c); document.body.append(c.el); chatPlace(); chatDraw(c);
-      chatLoad(c, true).then(() => chatRead(c));
-      c.timer = setInterval(() => { if (!document.hidden && (!c.min || Date.now() % 20000 < 5000)) chatLoad(c); }, 5000);
-    }
-    function chatClose(c) { clearInterval(c.timer); c.el.remove(); chats.delete(c.id); chatPlace(); }
-    function chatPlace() { let x = 84; for (const c of chats.values()) { c.el.style.right = `${x}px`; x += (c.min ? 196 : 372) + 10; } }
-    async function chatLoad(c, first) {
-      try {
-        const [d, m] = await Promise.all([api(`/api/wa/inbox/${c.id}/detail`), api(`/api/wa/inbox/${c.id}${!first && c.last ? `?since=${c.last}` : "?limit=40"}`)]);
-        c.info = d.percakapan || c.info; c.err = "";
-        const fresh = m.pesan || [];
-        if (first || m.resync) c.msgs = fresh; else { const have = new Set(c.msgs.map((x) => x.id)); for (const x of fresh) if (!have.has(x.id)) c.msgs.push(x); }
-        c.msgs = c.msgs.slice(-80); const newIn = !first && fresh.some((x) => x.arah === "masuk");
-        c.last = c.msgs.reduce((a, x) => Math.max(a, x.id), c.last);
-        if (first || fresh.length || m.resync) { chatDraw(c); if (newIn && !c.min) chatRead(c); }
-        else chatHead(c);
-      } catch (err) { c.err = err.message; chatDraw(c); }
-    }
-    const chatRead = (c) => { if (!c.min) api(`/api/wa/inbox/${c.id}/dibaca`, {}).then(() => { if (typeof jgWa === "function") jgWa(); }).catch(() => {}); };
-    const chatOpenWindow = (c) => { const t = Date.parse(c.info?.jendela_sampai_pada || ""); return t ? t > Date.now() : true; };
-    function chatHead(c) {
-      const h = c.el.querySelector(".ch-sub"); if (!h) return;
-      const t = Date.parse(c.info?.jendela_sampai_pada || ""), left = t - Date.now();
-      h.textContent = [c.info?.wa_id, c.info?.status, t ? (left > 0 ? `window ${Math.floor(left / 3600000)} j ${Math.floor((left % 3600000) / 60000)} m left` : "24-hour window closed") : ""].filter(Boolean).join(" · ");
-    }
-    function chatBubble(x, cid) {
-      const out = x.arah === "keluar", b = el("div", `ch-msg ${out ? "out" : "in"}${x.status === "gagal" ? " fail" : ""}`);
-      if (out) b.append(el("span", "ch-who", x.pengirim === "ai" ? "AI" : "CS"));
-      const loc = x.tipe === "location" && x.meta?.lokasi;
-      if (loc) { const a = el("a", null, `📍 ${loc.nama || "Lokasi dibagikan"}${loc.alamat ? ` · ${loc.alamat}` : ""}`); a.href = `https://www.google.com/maps?q=${loc.lat},${loc.lng}`; a.target = "_blank"; a.rel = "noreferrer"; b.append(a); }
-      else if (/^(image|sticker)$/.test(x.tipe) && (x.media_id || x.media_url)) {
-        const img = el("img"); img.alt = x.body || "foto"; img.loading = "lazy"; b.append(img);
-        token().then((auth) => realFetch(`/api/wa/inbox/media/${x.id}`, { headers: { authorization: auth } })).then((r) => (r.ok ? r.blob() : null)).then((bl) => { if (bl) img.src = URL.createObjectURL(bl); else img.replaceWith(el("em", null, "[foto tidak bisa dimuat]")); }).catch(() => {});
-        if (x.body) b.append(el("div", null, x.body));
-      } else if (/^(video|audio|document)$/.test(x.tipe)) { // opened from Inbox WA (its own player and download)
-        const a = el("a", null, `${x.tipe === "video" ? "🎞 Video" : x.tipe === "audio" ? "🎙 Pesan suara" : `📄 ${x.media_nama || "Dokumen"}`} · open in Inbox WA`); a.href = `/wa/inbox?c=${cid}`; b.append(a);
-        if (x.body) b.append(el("div", null, x.body));
-      } else if (x.body) b.append(el("div", null, x.body));
-      else b.append(el("em", null, `[${x.tipe || "pesan"}]`));
-      b.append(el("span", "ch-time", `${chatTime(x.dibuat_pada)}${out && x.status ? ` · ${x.status}` : ""}`));
-      return b;
-    }
-    function chatDraw(c) {
-      const head = el("header", "ch-head"), name = el("button", "ch-name"); name.type = "button";
-      name.append(el("b", null, c.info ? (c.info.nama_terdaftar || c.info.nama_kontak || c.title) : c.title), el("span", "ch-sub", ""));
-      name.onclick = () => { c.min = !c.min; c.el.classList.toggle("min", c.min); chatPlace(); if (!c.min) { chatDraw(c); chatRead(c); } };
-      const tools = el("span", "ch-tools");
-      const erp = el("a", null, "↗"); erp.href = `/wa/inbox?c=${c.id}`; erp.title = "Open in Inbox WA";
-      const mn = el("button", null, "–"); mn.type = "button"; mn.title = "Fold"; mn.onclick = () => { c.min = !c.min; c.el.classList.toggle("min", c.min); chatPlace(); if (!c.min) chatDraw(c); };
-      const x = el("button", null, "×"); x.type = "button"; x.title = "Close"; x.onclick = () => chatClose(c);
-      tools.append(erp, mn, x); head.append(name, tools);
-      if (c.min) { c.el.replaceChildren(head); chatHead(c); return; }
-      const body = el("div", "ch-body");
-      if (c.err) body.append(el("p", "ch-note", `Inbox WA didn't answer: ${c.err}`));
-      else if (!c.info) body.append(el("p", "ch-note", "Loading the chat…"));
-      let day = "";
-      for (const m of c.msgs) { const d = new Date(m.dibuat_pada).toDateString(); if (d !== day) { day = d; body.append(el("div", "ch-day", d === new Date().toDateString() ? "Hari ini" : new Date(m.dibuat_pada).toLocaleDateString("id-ID", { day: "numeric", month: "short" }))); } body.append(chatBubble(m, c.id)); }
-      const foot = el("footer", "ch-foot");
-      if (c.info && !chatOpenWindow(c)) {
-        const p = el("p", "ch-note"); const a = el("a", null, "Inbox WA"); a.href = `/wa/inbox?c=${c.id}`;
-        p.append("The 24-hour window is closed: WhatsApp only allows a paid template now. Send it from ", a, "."); foot.append(p);
-      } else {
-        const quick = el("div", "ch-quick"); let own = []; try { own = JSON.parse(localStorage.getItem(QUICK)) || []; } catch {}
-        for (const [l, t] of [...QUICK_START, ...own]) { const q = el("button", null, l); q.type = "button"; q.title = t; q.onclick = () => { ta.value = t; c.draft = t; ta.focus(); }; quick.append(q); }
-        const ta = el("textarea"); ta.rows = 2; ta.placeholder = "Tulis balasan… (Enter kirim, Shift+Enter baris baru)"; ta.value = c.draft; ta.oninput = () => { c.draft = ta.value; };
-        const row = el("div", "ch-row"), ng = el("label"), cb = el("input"); cb.type = "checkbox"; cb.checked = c.noGreet; cb.onchange = () => { c.noGreet = cb.checked; }; ng.append(cb, " Tanpa salam");
-        const send = el("button", "btn primary", "Kirim"); send.type = "button";
-        const go = async () => {
-          const text = ta.value.trim(); if (!text || c.busy) return;
-          c.busy = true; send.disabled = true; send.textContent = "Mengirim…";
-          try { await api(`/api/wa/inbox/${c.id}/balas`, { text, tanpaSalam: c.noGreet, tanpaTtd: false }); c.draft = ""; await chatLoad(c); if (typeof jgWa === "function") jgWa(); }
-          catch (err) { c.err = ""; send.textContent = "Kirim"; alert(`Not sent: ${err.message}`); }
-          finally { c.busy = false; send.disabled = false; send.textContent = "Kirim"; }
-        };
-        send.onclick = go; ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } };
-        row.append(ng, send); foot.append(quick, ta, row);
-        setTimeout(() => ta.isConnected && document.activeElement === document.body && ta.focus(), 0);
-      }
-      const keepFocus = c.el.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA";
-      c.el.replaceChildren(head, body, foot); chatHead(c);
-      body.scrollTop = body.scrollHeight;
-      if (keepFocus) { const t = c.el.querySelector("textarea"); t?.focus(); t?.setSelectionRange(t.value.length, t.value.length); }
-    }
-    // the card's and Tiket NOC's "Chat": find their chat by number, then open it
     async function chatWith(name, phone, btn) {
       if (btn) { btn.disabled = true; btn.textContent = "Finding the chat…"; }
       const id = await chatFor(phone);
       if (btn) { btn.disabled = false; btn.textContent = id == null ? "No WA chat" : "Chat"; }
       if (id != null) chatOpen(id, name);
     }
+    const chatTab = () => chw.tabs.find((t) => t.id === chw.cur);
+    function chatOpen(id, title) {
+      if (id == null) return;
+      close(); // the Dock makes way
+      let t = chw.tabs.find((x) => x.id === id);
+      if (!t) { if (chw.tabs.length >= 5) chw.tabs.shift(); t = { id, title: title || "Chat", msgs: [], last: 0, info: null, err: "", draft: "", files: [], busy: false }; chw.tabs.push(t); chatLoad(t, true); }
+      chw.cur = id; chw.min = false;
+      if (!chw.el) { chw.el = el("section", "erp-chat"); chw.el.setAttribute("role", "dialog"); chw.el.setAttribute("aria-label", "WhatsApp chats"); document.body.append(chw.el); chatDrop(); }
+      if (!chw.timer) chw.timer = setInterval(() => { if (!document.hidden) for (const x of chw.tabs) if (x.id === chw.cur || Date.now() % 20000 < 5000) chatLoad(x); }, 5000);
+      chatDraw(); chatRead(t); setTimeout(() => chw.el && chatSize(), 400); // again once the Dock has closed and the page settled
+    }
+    function chatCloseTab(id) {
+      chw.tabs = chw.tabs.filter((x) => x.id !== id);
+      if (!chw.tabs.length) { clearInterval(chw.timer); chw.timer = null; chw.el?.remove(); chw.el = null; chw.cur = null; return; }
+      if (chw.cur === id) chw.cur = chw.tabs[chw.tabs.length - 1].id;
+      chatDraw();
+    }
+    async function chatLoad(t, first) {
+      try {
+        const [d, m] = await Promise.all([api(`/api/wa/inbox/${t.id}/detail`), api(`/api/wa/inbox/${t.id}${!first && t.last ? `?since=${t.last}` : "?limit=50"}`)]);
+        t.info = d.percakapan || t.info; t.err = "";
+        const fresh = m.pesan || [];
+        if (first || m.resync) t.msgs = fresh; else { const have = new Set(t.msgs.map((x) => x.id)); for (const x of fresh) if (!have.has(x.id)) t.msgs.push(x); }
+        t.msgs = t.msgs.slice(-120); t.last = t.msgs.reduce((a, x) => Math.max(a, x.id), t.last);
+        const newIn = !first && fresh.some((x) => x.arah === "masuk");
+        if (first || fresh.length || m.resync) { chatDrawTabs(); if (t.id === chw.cur) { chatDrawBody(); if (first) chatDrawFoot(); } if (newIn && t.id === chw.cur && !chw.min) chatRead(t); }
+        else if (t.id === chw.cur) chatSub();
+      } catch (err) { t.err = err.message; if (t.id === chw.cur) chatDrawBody(); }
+    }
+    const chatRead = (t) => { if (t && !chw.min && t.id === chw.cur) api(`/api/wa/inbox/${t.id}/dibaca`, {}).then(() => { if (typeof jgWa === "function") jgWa(); }).catch(() => {}); };
+    const windowOpen = (t) => { const e = Date.parse(t.info?.jendela_sampai_pada || ""); return e ? e > Date.now() : true; };
+    // the window: centred, the width of the page's content (Papan Pengumuman) and never narrower than 760 px
+    function chatSize() {
+      const main = document.querySelector("main"), wide = (sel) => main && [...main.querySelectorAll(sel)].find((x) => x.getBoundingClientRect().width > 600);
+      const card = wide("[class*='border-l-amber-500']") || wide(".rounded-lg, .rounded-xl");
+      const want = card ? card.getBoundingClientRect().width : main ? main.getBoundingClientRect().width - 48 : 1100;
+      chw.el.style.width = `${Math.round(Math.min(Math.max(760, want), innerWidth - 24))}px`;
+    }
+    function chatDraw() {
+      if (!chw.el) return;
+      chw.el.classList.toggle("min", chw.min); chatSize();
+      const head = el("header", "ch-head"); head.append(el("div", "ch-tabs"));
+      const tools = el("div", "ch-tools"), t = chatTab();
+      const erp = el("a"); erp.href = `/wa/inbox?c=${t?.id ?? ""}`; erp.title = "Open in Inbox WA"; erp.setAttribute("aria-label", "Open in Inbox WA"); erp.append(svg(IC.out));
+      const fold = el("button"); fold.type = "button"; fold.title = chw.min ? "Open" : "Fold"; fold.setAttribute("aria-label", fold.title); fold.append(svg(IC.fold));
+      fold.onclick = () => { chw.min = !chw.min; chatDraw(); if (!chw.min) chatRead(chatTab()); };
+      const x = el("button"); x.type = "button"; x.title = "Close this chat"; x.setAttribute("aria-label", "Close this chat"); x.append(svg(IC.x)); x.onclick = () => chatCloseTab(chw.cur);
+      tools.append(erp, fold, x); head.append(tools);
+      chw.el.replaceChildren(head, el("div", "ch-body"), el("footer", "ch-foot"), el("div", "ch-drop", "Drop to attach"));
+      chatDrawTabs(); if (!chw.min) { chatDrawBody(); chatDrawFoot(); }
+    }
+    function chatDrawTabs() {
+      const box = chw.el?.querySelector(".ch-tabs"); if (!box) return;
+      box.replaceChildren(...chw.tabs.map((t) => {
+        const b = el("button", `ch-tab${t.id === chw.cur ? " on" : ""}`); b.type = "button"; b.setAttribute("aria-pressed", String(t.id === chw.cur));
+        b.append(el("b", null, t.info ? (t.info.nama_terdaftar || t.info.nama_kontak || t.title) : t.title), el("span", "ch-sub", ""));
+        b.onclick = () => { if (chw.cur === t.id && !chw.min) return; chw.cur = t.id; chw.min = false; chatDraw(); chatRead(t); };
+        return b; }));
+      chatSub();
+    }
+    function chatSub() {
+      const subs = [...(chw.el?.querySelectorAll(".ch-tab .ch-sub") || [])];
+      chw.tabs.forEach((t, i) => { const s = subs[i]; if (!s) return;
+        const e = Date.parse(t.info?.jendela_sampai_pada || ""), left = e - Date.now();
+        s.textContent = [t.info?.wa_id, t.info?.area_desa, e ? (left > 0 ? `${Math.floor(left / 3600000)} j ${Math.floor((left % 3600000) / 60000)} m left to reply free` : "24-hour window closed") : ""].filter(Boolean).join(" · "); });
+    }
+    function chatBubble(x) {
+      const out = x.arah === "keluar", b = el("div", `ch-msg ${out ? "out" : "in"}${x.status === "gagal" ? " fail" : ""}`);
+      if (out) b.append(el("span", "ch-who", x.pengirim === "ai" ? "AI" : "CS"));
+      const loc = x.tipe === "location" && x.meta?.lokasi, media = /^(image|sticker|video|audio|document)$/.test(x.tipe) && (x.media_id || x.media_url);
+      if (loc) { const a = el("a", "ch-loc"); a.href = `https://www.google.com/maps?q=${loc.lat},${loc.lng}`; a.target = "_blank"; a.rel = "noreferrer"; a.append(svg(IC.pin), el("span", null, [loc.nama || "Lokasi dibagikan", loc.alamat].filter(Boolean).join(" · "))); b.append(a); }
+      else if (media) b.append(chatMedia(x));
+      if (x.body && x.tipe !== "location") b.append(el("div", "ch-text", x.body));
+      if (!x.body && !loc && !media) b.append(el("em", null, `[${x.tipe || "pesan"}]`));
+      b.append(el("span", "ch-time", `${chatTime(x.dibuat_pada)}${out && x.status ? ` · ${x.status}` : ""}`));
+      return b;
+    }
+    // a message's file from Inbox WA (by the message's id), kept per message while the page is open
+    const chatBlobs = new Map();
+    const chatFile = (x) => chatBlobs.get(x.id) || chatBlobs.set(x.id, token().then((auth) => realFetch(`/api/wa/inbox/media/${x.id}`, { headers: { authorization: auth } }))
+      .then(async (r) => { if (!r.ok) throw new Error(r.status === 404 ? "no longer on WhatsApp's server" : `HTTP ${r.status}`); return URL.createObjectURL(await r.blob()); })).get(x.id);
+    function chatMedia(x) {
+      if (/^(image|sticker)$/.test(x.tipe)) {
+        const btn = el("button", "ch-img"); btn.type = "button"; btn.title = "View full size"; const img = el("img"); img.alt = x.body || "foto"; btn.append(img);
+        chatFile(x).then((u) => { img.src = u; }).catch((e) => btn.replaceWith(el("em", null, `[foto: ${e.message}]`)));
+        btn.onclick = () => chatFile(x).then((u) => chatLightbox(u, x.body)).catch(() => {}); return btn;
+      }
+      const label = x.tipe === "video" ? "Video" : x.tipe === "audio" ? "Voice note" : x.media_nama || "Document";
+      const b = el("button", "ch-file"); b.type = "button"; b.append(svg(x.tipe === "document" ? IC.file : IC.play), el("span", null, label));
+      b.title = x.tipe === "document" ? "Save the file" : "Load and play";
+      b.onclick = () => {
+        b.disabled = true; b.lastChild.textContent = `${label} · loading…`;
+        chatFile(x).then((u) => {
+          if (x.tipe === "document") { const a = el("a"); a.href = u; a.download = x.media_nama || "dokumen"; a.click(); b.disabled = false; b.lastChild.textContent = `${label} · saved`; return; }
+          const m = el(x.tipe === "video" ? "video" : "audio"); m.src = u; m.controls = true; m.autoplay = true; b.replaceWith(m);
+        }).catch((e) => { b.disabled = false; b.lastChild.textContent = `${label} · ${e.message}`; });
+      };
+      return b;
+    }
+    function chatLightbox(src, caption) {
+      const lb = el("div", "ch-lightbox"); lb.setAttribute("role", "dialog"); lb.setAttribute("aria-label", "Photo");
+      const img = el("img"); img.src = src; img.alt = caption || "foto"; lb.append(img); if (caption) lb.append(el("p", null, caption));
+      const shut = () => { lb.remove(); removeEventListener("keydown", key, true); };
+      const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); shut(); } };
+      lb.onclick = shut; addEventListener("keydown", key, true); document.body.append(lb);
+    }
+    function chatDrawBody() {
+      const body = chw.el?.querySelector(".ch-body"), t = chatTab(); if (!body || !t || chw.min) return;
+      const atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 80, out = [];
+      if (t.err) out.push(el("p", "ch-note", `Inbox WA didn't answer: ${t.err}`));
+      else if (!t.info) out.push(el("p", "ch-note", "Loading the chat…"));
+      let day = "";
+      for (const m of t.msgs) { const d = new Date(m.dibuat_pada).toDateString(); if (d !== day) { day = d; out.push(el("div", "ch-day", d === new Date().toDateString() ? "Hari ini" : new Date(m.dibuat_pada).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short" }))); } out.push(chatBubble(m)); }
+      const first = !body.querySelector(".ch-msg"); body.replaceChildren(...out); chatSub();
+      if (first || atEnd) { body.scrollTop = body.scrollHeight; setTimeout(() => { body.scrollTop = body.scrollHeight; }, 300); }
+    }
+    function chatDrawFoot() {
+      const foot = chw.el?.querySelector(".ch-foot"), t = chatTab(); if (!foot || !t) return;
+      if (t.info && !windowOpen(t)) { const p = el("p", "ch-note"), a = el("a", null, "Inbox WA"); a.href = `/wa/inbox?c=${t.id}`; p.append("The 24-hour window has closed: WhatsApp only allows a paid template now. Send it from ", a, "."); foot.replaceChildren(p); return; }
+      const quick = el("div", "ch-quick"); let own = []; try { own = JSON.parse(localStorage.getItem(QUICK)) || []; } catch {}
+      const ta = el("textarea"); ta.rows = 1; ta.placeholder = "Tulis balasan…   Enter kirim · Shift+Enter baris baru · tempel atau seret foto/berkas"; ta.value = t.draft; ta.setAttribute("aria-label", "Reply");
+      ta.oninput = () => { t.draft = ta.value; };
+      for (const [l, x] of [...QUICK_START, ...own]) { const q = el("button", null, l); q.type = "button"; q.title = x; q.onclick = () => { ta.value = t.draft = x; ta.focus(); }; quick.append(q); }
+      const tray = el("div", "ch-tray");
+      const drawTray = () => tray.replaceChildren(...t.files.map((f, i) => {
+        const item = el("div", "ch-att");
+        if (f.type.startsWith("image/")) { const im = el("img"); im.src = f.url ||= URL.createObjectURL(f); im.alt = ""; item.append(im); } else item.append(svg(IC.file));
+        item.append(el("span", null, `${f.name} · ${(f.size / 1048576).toFixed(1).replace(".", ",")} MB`));
+        const rm = el("button"); rm.type = "button"; rm.title = "Remove"; rm.setAttribute("aria-label", `Remove ${f.name}`); rm.append(svg(IC.x)); rm.onclick = () => { t.files.splice(i, 1); drawTray(); }; item.append(rm);
+        return item; }));
+      drawTray(); t.addFiles = (list) => { for (const f of list) if (f && f.size) t.files.push(f); drawTray(); ta.focus(); };
+      ta.onpaste = (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); t.addFiles(fs); } };
+      const pick = el("input"); pick.type = "file"; pick.multiple = true; pick.hidden = true; pick.onchange = () => { t.addFiles([...pick.files]); pick.value = ""; };
+      const att = el("button", "ch-attach"); att.type = "button"; att.title = "Attach photo or file"; att.setAttribute("aria-label", "Attach photo or file"); att.append(svg(IC.clip)); att.onclick = () => pick.click();
+      const row = el("div", "ch-row"), lab = el("label"), cb = el("input"); cb.type = "checkbox"; cb.checked = noSalam(); cb.onchange = () => ls.set(CH_SALAM, cb.checked); lab.append(cb, " Tanpa salam");
+      const send = el("button", "ch-send"); send.type = "button"; send.append(svg(IC.send), el("span", null, "Kirim"));
+      const status = el("span", "ch-status");
+      const go = async () => {
+        const text = ta.value.trim(); if ((!text && !t.files.length) || t.busy) return;
+        t.busy = true; send.disabled = true; status.textContent = ""; status.className = "ch-status";
+        try {
+          const files = [...t.files];
+          for (let i = 0; i < files.length; i++) { // each file; the text goes as the first one's caption
+            status.textContent = `Sending ${files[i].name}…`;
+            const fd = new FormData(); fd.append("file", files[i]); if (i === 0 && text) fd.append("caption", text);
+            const auth = await token(), r = await realFetch(`/api/wa/inbox/${t.id}/kirim-media`, { method: "POST", headers: { authorization: auth }, body: fd });
+            const j = await r.json().catch(() => ({})); if (!r.ok || j.success !== true) throw new Error(j.error || `HTTP ${r.status}`);
+            t.files.splice(t.files.indexOf(files[i]), 1); drawTray();
+          }
+          if (text && !files.length) { status.textContent = "Sending…"; await api(`/api/wa/inbox/${t.id}/balas`, { text, tanpaSalam: noSalam(), tanpaTtd: false }); }
+          ta.value = t.draft = ""; status.textContent = "Sent"; await chatLoad(t); if (typeof jgWa === "function") jgWa();
+        } catch (err) { status.textContent = `Not sent: ${err.message}`; status.className = "ch-status bad"; }
+        finally { t.busy = false; send.disabled = false; }
+      };
+      send.onclick = go; ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } };
+      const compose = el("div", "ch-compose"); compose.append(att, ta, send);
+      row.append(lab, status);
+      foot.replaceChildren(quick, tray, compose, row, pick);
+      setTimeout(() => ta.isConnected && ta.focus(), 0);
+    }
+    // drag files onto the window
+    function chatDrop() {
+      let depth = 0; const on = (v) => chw.el?.classList.toggle("dragging", v);
+      const files = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+      chw.el.addEventListener("dragenter", (e) => { if (files(e)) { depth++; on(true); e.preventDefault(); } });
+      chw.el.addEventListener("dragover", (e) => { if (files(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } });
+      chw.el.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; on(false); } });
+      chw.el.addEventListener("drop", (e) => { depth = 0; on(false); const fs = [...(e.dataTransfer?.files || [])]; if (!fs.length) return; e.preventDefault();
+        if (chw.min) { chw.min = false; chatDraw(); } const t = chatTab(); if (t && windowOpen(t)) t.addFiles?.(fs); });
+    }
+    addEventListener("resize", () => chw.el && chatSize());
     { const css = document.createElement("style"); css.id = "erp-chat"; css.textContent = `
-      .erp-chat { position: fixed; bottom: 16px; z-index: 2147483001; width: 372px; height: min(560px, calc(100vh - 32px)); display: flex; flex-direction: column;
-        background: #0b0e10; color: #e9e1dc; border: 1px solid #262727; border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.45); font: 13px/1.4 system-ui, sans-serif; overflow: hidden; }
-      .erp-chat.min { width: 196px; height: auto; }
-      .erp-chat .ch-head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 12px; border-bottom: 1px solid #262727; background: #101416; }
-      .erp-chat .ch-name { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; padding: 0; }
-      .erp-chat .ch-name b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-      .erp-chat .ch-sub { font-size: 11px; color: #8a8b8a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-      .erp-chat .ch-tools { display: flex; gap: 2px; } .erp-chat .ch-tools > * { width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: #b3b0af; font-size: 15px; cursor: pointer; text-decoration: none; }
-      .erp-chat .ch-tools > *:hover { background: #1a1d1e; color: #efefed; }
-      .erp-chat .ch-body { flex: 1; overflow-y: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
-      .erp-chat .ch-day { align-self: center; font-size: 11px; color: #8a8b8a; background: #15191b; padding: 1px 8px; border-radius: 6px; margin: 6px 0 2px; }
-      .erp-chat .ch-msg { max-width: 82%; padding: 6px 9px; border-radius: 9px; white-space: pre-wrap; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 2px; }
-      .erp-chat .ch-msg.in { align-self: flex-start; background: #1b2124; border-top-left-radius: 2px; }
-      .erp-chat .ch-msg.out { align-self: flex-end; background: #1f3a33; border-top-right-radius: 2px; } .erp-chat .ch-msg.fail { box-shadow: 0 0 0 1px #e5484d; }
-      .erp-chat .ch-msg img { max-width: 100%; max-height: 220px; border-radius: 6px; } .erp-chat .ch-msg a { color: #9fd3ff; }
-      .erp-chat .ch-who { font-size: 10.5px; color: #8fc9b5; font-weight: 600; } .erp-chat .ch-time { align-self: flex-end; font-size: 10.5px; color: #8a8b8a; }
-      .erp-chat .ch-note { color: #b3b0af; font-size: 12px; margin: 6px 2px; } .erp-chat .ch-note a { color: #e9e1dc; }
-      .erp-chat .ch-foot { border-top: 1px solid #262727; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
-      .erp-chat .ch-quick { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; } .erp-chat .ch-quick button { flex: none; border: 1px solid #363738; background: none; color: #b3b0af; border-radius: 999px; padding: 2px 9px; font: inherit; font-size: 11.5px; cursor: pointer; }
-      .erp-chat .ch-quick button:hover { color: #efefed; border-color: #8a8b8a; }
-      .erp-chat textarea { resize: none; width: 100%; box-sizing: border-box; background: #07090b; color: #efefed; border: 1px solid #363738; border-radius: 8px; padding: 7px 9px; font: inherit; }
-      .erp-chat textarea:focus { outline: none; border-color: #e9e1dc; }
-      .erp-chat .ch-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #b3b0af; }
-      .erp-chat .ch-row .btn { border: 0; border-radius: 8px; padding: 6px 14px; background: #e9e1dc; color: #07090b; font: inherit; font-weight: 600; cursor: pointer; } .erp-chat .ch-row .btn:disabled { opacity: .6; }
-      @media (prefers-reduced-motion: no-preference) { .erp-chat { animation: erp-chat-in .18s ease-out; } @keyframes erp-chat-in { from { opacity: 0; transform: translateY(8px); } } }`;
+      .erp-chat { --ch-bg: #0b0e10; --ch-raised: #12171a; --ch-line: #262a2c; --ch-text: #ecebe8; --ch-dim: #9a9b99; --ch-bone: #e9e1dc;
+        position: fixed; z-index: 2147483001; left: 50%; top: 50%; transform: translate(-50%, -50%); height: min(780px, calc(100vh - 48px));
+        display: flex; flex-direction: column; background: var(--ch-bg); color: var(--ch-text); border: 1px solid var(--ch-line); border-radius: 14px;
+        box-shadow: 0 24px 64px -12px rgba(0,0,0,.6), 0 2px 8px rgba(0,0,0,.35); font: 14px/1.45 system-ui, sans-serif; overflow: hidden; }
+      .erp-chat.min { top: auto; bottom: 16px; transform: translateX(-50%); height: auto; }
+      .erp-chat ::selection { background: rgba(233,225,220,.28); }
+      .erp-chat svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+      .erp-chat .ch-head { display: flex; align-items: stretch; gap: 8px; padding: 6px 6px 0 6px; border-bottom: 1px solid var(--ch-line); background: var(--ch-raised); }
+      .erp-chat .ch-tabs { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+      .erp-chat .ch-tab { min-width: 0; max-width: 320px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 14px 9px; border: 0; border-radius: 9px 9px 0 0;
+        background: none; color: var(--ch-dim); font: inherit; text-align: left; cursor: pointer; box-shadow: inset 0 -2px 0 transparent; }
+      .erp-chat .ch-tab b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; }
+      .erp-chat .ch-tab:hover { color: var(--ch-text); } .erp-chat .ch-tab.on { color: var(--ch-text); background: var(--ch-bg); box-shadow: inset 0 -2px 0 var(--ch-bone); }
+      .erp-chat .ch-sub { font-size: 11.5px; color: var(--ch-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-variant-numeric: tabular-nums; }
+      .erp-chat .ch-tools { display: flex; align-items: center; gap: 2px; padding-bottom: 6px; }
+      .erp-chat .ch-tools > * { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--ch-dim); cursor: pointer; }
+      .erp-chat .ch-tools > *:hover { background: #1c2124; color: var(--ch-text); }
+      .erp-chat :is(button, a, textarea):focus-visible { outline: 2px solid var(--ch-bone); outline-offset: 2px; }
+      .erp-chat .ch-body { flex: 1; overflow-y: auto; padding: 14px 28px 18px; display: flex; flex-direction: column; gap: 6px; scrollbar-width: thin; scrollbar-color: #34393b transparent; }
+      .erp-chat .ch-day { align-self: center; font-size: 12px; color: var(--ch-dim); background: #161b1e; padding: 2px 10px; border-radius: 7px; margin: 12px 0 4px; }
+      .erp-chat .ch-msg { max-width: min(62%, 560px); padding: 7px 11px 6px; border-radius: 11px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+      .erp-chat .ch-msg.in { align-self: flex-start; background: #1a2023; border-top-left-radius: 3px; }
+      .erp-chat .ch-msg.out { align-self: flex-end; background: #17362f; border-top-right-radius: 3px; }
+      .erp-chat .ch-msg.fail { box-shadow: inset 0 0 0 1px #e5484d; }
+      .erp-chat .ch-text { white-space: pre-wrap; } .erp-chat .ch-who { font-size: 11.5px; color: #8fd1b9; font-weight: 600; }
+      .erp-chat .ch-time { align-self: flex-end; font-size: 11px; color: var(--ch-dim); font-variant-numeric: tabular-nums; }
+      .erp-chat .ch-img { padding: 0; border: 0; background: #0f1315; cursor: zoom-in; border-radius: 8px; overflow: hidden; display: block; min-width: 120px; min-height: 80px; }
+      .erp-chat .ch-img img { display: block; max-width: 100%; max-height: 300px; }
+      .erp-chat .ch-file, .erp-chat .ch-loc { display: inline-flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,.05); border: 0; color: var(--ch-text); font: inherit; cursor: pointer; text-decoration: none; text-align: left; }
+      .erp-chat .ch-file:hover, .erp-chat .ch-loc:hover { background: rgba(255,255,255,.09); } .erp-chat .ch-file:disabled { cursor: progress; opacity: .8; }
+      .erp-chat video, .erp-chat audio { max-width: 100%; border-radius: 8px; } .erp-chat video { max-height: 320px; }
+      .erp-chat .ch-note { color: var(--ch-dim); margin: 8px 2px; } .erp-chat .ch-note a { color: var(--ch-text); text-underline-offset: 3px; }
+      .erp-chat .ch-foot { border-top: 1px solid var(--ch-line); padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; background: var(--ch-raised); }
+      .erp-chat.min .ch-body, .erp-chat.min .ch-foot { display: none; }
+      .erp-chat .ch-quick { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+      .erp-chat .ch-quick button { flex: none; border: 1px solid #34393b; background: none; color: var(--ch-dim); border-radius: 999px; padding: 3px 11px; font: inherit; font-size: 12.5px; cursor: pointer; }
+      .erp-chat .ch-quick button:hover { color: var(--ch-text); border-color: #5a5f61; }
+      .erp-chat .ch-tray { display: flex; gap: 8px; flex-wrap: wrap; } .erp-chat .ch-tray:empty { display: none; }
+      .erp-chat .ch-att { display: flex; align-items: center; gap: 8px; padding: 4px; border-radius: 9px; background: #1a1f22; max-width: 320px; font-size: 12.5px; }
+      .erp-chat .ch-att img { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; } .erp-chat .ch-att > svg { margin: 0 4px; }
+      .erp-chat .ch-att span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .erp-chat .ch-att button { width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--ch-dim); cursor: pointer; } .erp-chat .ch-att button:hover { color: var(--ch-text); background: #262b2e; }
+      .erp-chat .ch-att button svg { width: 15px; height: 15px; }
+      .erp-chat .ch-compose { display: flex; align-items: flex-end; gap: 8px; }
+      .erp-chat .ch-attach { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--ch-dim); cursor: pointer; } .erp-chat .ch-attach:hover { color: var(--ch-text); background: #1c2124; }
+      .erp-chat textarea { flex: 1; resize: none; min-height: 40px; max-height: 160px; field-sizing: content; box-sizing: border-box; background: var(--ch-bg); color: var(--ch-text); border: 1px solid #34393b; border-radius: 10px; padding: 9px 12px; font: inherit; caret-color: var(--ch-bone); }
+      .erp-chat textarea::placeholder { color: #808280; } .erp-chat textarea:focus { outline: none; border-color: #8a8b8a; }
+      .erp-chat .ch-send { height: 40px; display: inline-flex; align-items: center; gap: 7px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--ch-bone); color: #07090b; font: inherit; font-weight: 600; cursor: pointer; }
+      .erp-chat .ch-send:hover { background: #fff; } .erp-chat .ch-send:disabled { opacity: .55; cursor: progress; } .erp-chat .ch-send svg { width: 16px; height: 16px; }
+      .erp-chat .ch-row { display: flex; align-items: center; gap: 12px; font-size: 12.5px; color: var(--ch-dim); }
+      .erp-chat .ch-row label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; } .erp-chat .ch-row input { accent-color: var(--ch-bone); }
+      .erp-chat .ch-status { margin-left: auto; } .erp-chat .ch-status.bad { color: #ff8a8a; }
+      .erp-chat .ch-drop { position: absolute; inset: 0; display: none; place-items: center; background: rgba(7,9,11,.84); border: 2px dashed #8a8b8a; border-radius: 14px; font-size: 16px; font-weight: 600; color: var(--ch-text); pointer-events: none; }
+      .erp-chat.dragging .ch-drop { display: grid; }
+      .ch-lightbox { position: fixed; inset: 0; z-index: 2147483003; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(4,5,6,.9); cursor: zoom-out; }
+      .ch-lightbox img { max-width: calc(100vw - 64px); max-height: calc(100vh - 110px); border-radius: 6px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+      .ch-lightbox p { color: #ecebe8; font: 14px/1.4 system-ui, sans-serif; max-width: 70ch; text-align: center; margin: 0; }
+      @media (prefers-reduced-motion: no-preference) { .erp-chat:not(.min) { animation: erp-chat-in .22s cubic-bezier(.16,1,.3,1); }
+        @keyframes erp-chat-in { from { opacity: 0; transform: translate(-50%, calc(-50% + 10px)) scale(.985); } } }`;
       (document.head || document.documentElement).append(css); }
     // ---- Data health: which numbers to trust ----
     // OLT polling age (a list not read for days makes the PON board and signal watch stale), routers whose session feed
