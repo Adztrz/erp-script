@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.50.1
+// @version      3.50.2
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -5616,7 +5616,7 @@
     // several at once (the pill: every chat waiting for a reply), as tabs; only the one on show is marked read
     function chatOpenAll(list) {
       const pick = list.slice(0, 5); if (!pick.length) return;
-      for (const c of pick.slice(1)) if (!chw.tabs.some((x) => x.id === c.id)) { if (chw.tabs.length >= 5) chw.tabs.shift();
+      for (const c of pick) if (!chw.tabs.some((x) => x.id === c.id)) { // in order, the oldest first if (chw.tabs.length >= 5) chw.tabs.shift();
         const t = { id: c.id, title: c.name || "Chat", msgs: [], last: 0, info: null, err: "", draft: chatDrafts.get(c.id) || "", files: [], busy: false }; chw.tabs.push(t); chatLoad(t, true); }
       chatOpen(pick[0].id, pick[0].name);
     }
@@ -5730,7 +5730,7 @@
       const subs = [...(chw.el?.querySelectorAll(".ch-tab .ch-sub") || [])];
       chw.tabs.forEach((t, i) => { const s = subs[i]; if (!s) return;
         const e = Date.parse(t.info?.jendela_sampai_pada || ""), left = e - Date.now();
-        s.textContent = [t.info?.wa_id, t.info?.area_desa, e ? (left > 0 ? `${Math.floor(left / 3600000)} j ${Math.floor((left % 3600000) / 60000)} m left to reply free` : "24-hour window closed") : ""].filter(Boolean).join(" · "); });
+        s.textContent = [t.info?.wa_id, t.info?.area_desa, e ? (left > 0 ? `gratis sisa ${Math.floor(left / 3600000)} j ${Math.floor((left % 3600000) / 60000)} m` : "jendela 24 jam habis") : ""].filter(Boolean).join(" · "); });
     }
     function chatBubble(x) {
       const out = x.arah === "keluar", b = el("div", `ch-msg ${out ? "out" : "in"}${x.status === "gagal" ? " fail" : ""}`);

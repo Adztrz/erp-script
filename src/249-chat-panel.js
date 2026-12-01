@@ -32,7 +32,7 @@
     // several at once (the pill: every chat waiting for a reply), as tabs; only the one on show is marked read
     function chatOpenAll(list) {
       const pick = list.slice(0, 5); if (!pick.length) return;
-      for (const c of pick.slice(1)) if (!chw.tabs.some((x) => x.id === c.id)) { if (chw.tabs.length >= 5) chw.tabs.shift();
+      for (const c of pick) if (!chw.tabs.some((x) => x.id === c.id)) { // in order, the oldest first if (chw.tabs.length >= 5) chw.tabs.shift();
         const t = { id: c.id, title: c.name || "Chat", msgs: [], last: 0, info: null, err: "", draft: chatDrafts.get(c.id) || "", files: [], busy: false }; chw.tabs.push(t); chatLoad(t, true); }
       chatOpen(pick[0].id, pick[0].name);
     }
@@ -146,7 +146,7 @@
       const subs = [...(chw.el?.querySelectorAll(".ch-tab .ch-sub") || [])];
       chw.tabs.forEach((t, i) => { const s = subs[i]; if (!s) return;
         const e = Date.parse(t.info?.jendela_sampai_pada || ""), left = e - Date.now();
-        s.textContent = [t.info?.wa_id, t.info?.area_desa, e ? (left > 0 ? `${Math.floor(left / 3600000)} j ${Math.floor((left % 3600000) / 60000)} m left to reply free` : "24-hour window closed") : ""].filter(Boolean).join(" · "); });
+        s.textContent = [t.info?.wa_id, t.info?.area_desa, e ? (left > 0 ? `gratis sisa ${Math.floor(left / 3600000)} j ${Math.floor((left % 3600000) / 60000)} m` : "jendela 24 jam habis") : ""].filter(Boolean).join(" · "); });
     }
     function chatBubble(x) {
       const out = x.arah === "keluar", b = el("div", `ch-msg ${out ? "out" : "in"}${x.status === "gagal" ? " fail" : ""}`);
