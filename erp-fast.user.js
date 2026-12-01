@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.50.2
+// @version      3.50.3
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -5591,7 +5591,7 @@
     // messages (read only), "dibaca" when a chat is shown (as opening it in Inbox WA does), "balas" and "kirim-media" to
     // send as you. Replies go without the ERP's greeting by default ("Tanpa salam", remembered). Outside WhatsApp's
     // 24-hour window a reply needs a paid template, so the window says so and links to Inbox WA instead of sending.
-    const CH_SALAM = "erpDock.chatSalam";
+    const CH_SALAM = "erpDock.chatNoSalam"; // a new key, so everyone starts with the greeting on
     const IC = { // drawn icons (24 grid, stroke)
       clip: "M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7L10 17.7a1.7 1.7 0 0 1-2.4-2.4l8-8",
       out: "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
@@ -5600,7 +5600,7 @@
     };
     const chw = { el: null, tabs: [], cur: null, min: false, timer: null }; // the window; tabs: [{ id, title, msgs, last, info, err, draft, files, busy }]
     const chatTime = (t) => { const d = new Date(t); return d.toDateString() === new Date().toDateString() ? hhmm(d) : d.toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
-    const noSalam = () => ls.get(CH_SALAM, true); // true = "Tanpa salam"
+    const noSalam = () => ls.get(CH_SALAM, false); // true = "Tanpa salam"; off by default: replies go with the ERP greeting
     async function chatFor(phone) { // a customer's chat id from their number (the Inbox WA's own search)
       const d = String(phone || "").replace(/\D/g, "").replace(/^0/, "62"); if (d.length < 9) return null;
       const j = await api(`/api/wa/inbox?cari=${encodeURIComponent(d)}&limit=5`).catch(() => null);
