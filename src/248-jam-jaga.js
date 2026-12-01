@@ -57,7 +57,7 @@
         const byUser = new Map((customers || []).map((r) => [String(r.username).toLowerCase(), r]));
         const cand = new Map(), add = (doc, r, why, at) => { if (!doc) return; const c = cand.get(doc) || { doc, r, why: [], at }; c.why.push(why); c.at = Math.max(c.at, at); cand.set(doc, c); };
         for (const c of jg.all || []) { const at = Date.parse(c.pesan_terakhir_pada) || 0; if (at < t0 || !c.customer_fs_id) continue;
-          add(c.customer_fs_id, byDoc.get(c.customer_fs_id) || { nama: jgName(c), username: "", customerDocId: c.customer_fs_id }, `WA ${hhmm(at)}`, at); }
+          add(c.customer_fs_id, byDoc.get(c.customer_fs_id) || { nama: jgName(c), username: "", customerDocId: c.customer_fs_id }, `WA ${hhmm(at)}`, at); cand.get(c.customer_fs_id).chat = c.id; }
         for (const x of (await idbGet("shiftlog").catch(() => null)) || []) { if (x.t < t0 || !x.rujukan) continue;
           const r = byUser.get(String(x.rujukan).toLowerCase()); if (r?.customerDocId) add(r.customerDocId, r, `${x.teks.split(" ").slice(0, 3).join(" ")} ${hhmm(x.t)}`, x.t); }
         // their tickets (5 minutes kept): a ticket from the last 24 hours, or any still open, covers them
@@ -85,7 +85,7 @@
       if (!jg.wa) { s1.append(el("p", "note ld", jg.waErr ? `Inbox WA didn't answer: ${jg.waErr}` : "Reading the Inbox WA…")); if (!jg.waAt) jgWa(); }
       else if (!jg.wa.length) s1.append(el("p", "note", "Nothing waiting: every customer chat from the last 12 hours has a reply."));
       else for (const c of jg.wa) {
-        const m = jgMin(c.at), row = el("a", "item"); row.href = `/wa/inbox?c=${c.id}`; row.title = "Open the chat in Inbox WA (this marks it read)";
+        const m = jgMin(c.at), row = el("button", "item"); row.type = "button"; row.title = "Open the chat here (this marks it read)"; row.onclick = () => chatOpen(c.id, c.name);
         row.append(el("span", `dot ${m >= 25 ? "down" : m >= 15 ? "drop" : "ok"}`), el("span", "t", c.name), el("span", "r", m < 60 ? `${m} mnt` : `${Math.floor(m / 60)} j ${m % 60} m`),
           el("span", "s", [c.wa, c.desa, c.status === "selesai" ? "new message on a closed chat, not read yet" : c.status].filter(Boolean).join(" · ")));
         s1.append(row); }
@@ -105,6 +105,8 @@
         const no = el("button", "btn", "Not a disturbance"); no.type = "button"; no.title = "Hide them for today";
         no.onclick = () => { const k = ls.get(JG_SKIP, {}), day = new Date().toDateString(); for (const x in k) if (k[x] !== day) delete k[x]; k[c.doc] = day; ls.set(JG_SKIP, k); jg.cand = jg.cand.filter((x) => x !== c); drawBody(); };
         if (r.username) { const card = el("button", "btn", "Card"); card.type = "button"; card.onclick = () => { view.mode = null; view.card = r; view.sel = 0; remember(r); draw(); }; acts.append(card); }
+        if (c.chat != null) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.onclick = () => chatOpen(c.chat, r.nama || r.username); acts.append(ch); }
+        else if (r.phone) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.onclick = () => chatWith(r.nama || r.username, r.phone, ch); acts.append(ch); }
         acts.prepend(tk); acts.append(no); box.append(acts); s2.append(box); }
       out.push(s2);
       return out;

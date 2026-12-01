@@ -204,7 +204,7 @@
       const tech = techBox(r);
       const acts = el("div", "actions rise"); acts.style.setProperty("--i", "2");
       const act = (label, fn, primary) => { const b = el("button", `btn${primary ? " primary" : ""}`, label); b.type = "button"; b.onclick = fn; acts.append(b); };
-      act("Open in LDN", () => openIn.ldn(r), true); act("Remote ↗", () => remoteGo(r)); act("Invoices", () => openIn.invoices(r)); act("Map Terpadu", () => openIn.map(r)); act("Master", () => openIn.master(r)); act("Open ticket", () => openTicket(r));
+      act("Open in LDN", () => openIn.ldn(r), true); act("Remote ↗", () => remoteGo(r)); act("Invoices", () => openIn.invoices(r)); act("Map Terpadu", () => openIn.map(r)); act("Master", () => openIn.master(r)); act("Open ticket", () => openTicket(r)); if (digits(r.phone)) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.title = "Their WhatsApp chat, in a panel here"; ch.onclick = () => chatWith(r.nama || r.username, r.phone, ch); acts.append(ch); }
       const loc = where(r); if (loc) { const a = el("a", "btn", "Google Maps"); a.href = `https://www.google.com/maps?q=${loc.lat},${loc.lng}`; a.target = "_blank"; a.rel = "noreferrer"; acts.append(a); }
       const link = linkBox(r), lb = el("button", "btn", "1× link"); lb.type = "button"; lb.onclick = () => link.send();
       lb.title = !r.customerDocId ? "Needs the customer list refreshed (LDN → Pelanggan → Update)" : !digits(r.phone) ? "No phone number: the ERP needs one to send the link" : "Make the one-click login link and send it on WhatsApp, as Master Pelanggan does";

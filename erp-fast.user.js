@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.46.1
+// @version      3.47.0
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -4769,6 +4769,8 @@
       const d = el("button", "btn", "Detail in ERP ↗"); d.type = "button"; d.title = "This ticket's window on the Tiket page"; d.onclick = () => ntGo(t, "lihat"); acts.append(d);
       const c = customers?.find((r) => r.customerDocId && r.customerDocId === t.customerId);
       if (c) { const cc = el("button", "btn", "Customer card"); cc.type = "button"; cc.onclick = () => { view.mode = null; view.card = c; view.sel = 0; remember(c); draw(); }; acts.prepend(cc); }
+      const waNo = c?.phone || (/^62\d{8,}$/.test(String(t.customerId)) ? t.customerId : (String(t.customerName).match(/\b62\d{8,}\b/) || [])[0]);
+      if (waNo) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.title = "The customer's WhatsApp chat, in a panel here"; ch.onclick = () => chatWith(c?.nama || t.customerName, waNo, ch); acts.append(ch); }
       const cp = el("button", "btn", "Copy"); cp.type = "button"; cp.onclick = () => copy(`${t.ticketId} · ${t.customerName}\n${t.issue}`, cp); acts.append(cp);
       body.append(acts); wrap.append(body);
       if (!c && t.customerId && t.customerId !== "SYSTEM" && !customers) !ntCustAsked && (ntCustAsked = true) && data().then(ntRedraw).catch(() => {});
@@ -5419,7 +5421,7 @@
         const byUser = new Map((customers || []).map((r) => [String(r.username).toLowerCase(), r]));
         const cand = new Map(), add = (doc, r, why, at) => { if (!doc) return; const c = cand.get(doc) || { doc, r, why: [], at }; c.why.push(why); c.at = Math.max(c.at, at); cand.set(doc, c); };
         for (const c of jg.all || []) { const at = Date.parse(c.pesan_terakhir_pada) || 0; if (at < t0 || !c.customer_fs_id) continue;
-          add(c.customer_fs_id, byDoc.get(c.customer_fs_id) || { nama: jgName(c), username: "", customerDocId: c.customer_fs_id }, `WA ${hhmm(at)}`, at); }
+          add(c.customer_fs_id, byDoc.get(c.customer_fs_id) || { nama: jgName(c), username: "", customerDocId: c.customer_fs_id }, `WA ${hhmm(at)}`, at); cand.get(c.customer_fs_id).chat = c.id; }
         for (const x of (await idbGet("shiftlog").catch(() => null)) || []) { if (x.t < t0 || !x.rujukan) continue;
           const r = byUser.get(String(x.rujukan).toLowerCase()); if (r?.customerDocId) add(r.customerDocId, r, `${x.teks.split(" ").slice(0, 3).join(" ")} ${hhmm(x.t)}`, x.t); }
         // their tickets (5 minutes kept): a ticket from the last 24 hours, or any still open, covers them
@@ -5447,7 +5449,7 @@
       if (!jg.wa) { s1.append(el("p", "note ld", jg.waErr ? `Inbox WA didn't answer: ${jg.waErr}` : "Reading the Inbox WA…")); if (!jg.waAt) jgWa(); }
       else if (!jg.wa.length) s1.append(el("p", "note", "Nothing waiting: every customer chat from the last 12 hours has a reply."));
       else for (const c of jg.wa) {
-        const m = jgMin(c.at), row = el("a", "item"); row.href = `/wa/inbox?c=${c.id}`; row.title = "Open the chat in Inbox WA (this marks it read)";
+        const m = jgMin(c.at), row = el("button", "item"); row.type = "button"; row.title = "Open the chat here (this marks it read)"; row.onclick = () => chatOpen(c.id, c.name);
         row.append(el("span", `dot ${m >= 25 ? "down" : m >= 15 ? "drop" : "ok"}`), el("span", "t", c.name), el("span", "r", m < 60 ? `${m} mnt` : `${Math.floor(m / 60)} j ${m % 60} m`),
           el("span", "s", [c.wa, c.desa, c.status === "selesai" ? "new message on a closed chat, not read yet" : c.status].filter(Boolean).join(" · ")));
         s1.append(row); }
@@ -5467,6 +5469,8 @@
         const no = el("button", "btn", "Not a disturbance"); no.type = "button"; no.title = "Hide them for today";
         no.onclick = () => { const k = ls.get(JG_SKIP, {}), day = new Date().toDateString(); for (const x in k) if (k[x] !== day) delete k[x]; k[c.doc] = day; ls.set(JG_SKIP, k); jg.cand = jg.cand.filter((x) => x !== c); drawBody(); };
         if (r.username) { const card = el("button", "btn", "Card"); card.type = "button"; card.onclick = () => { view.mode = null; view.card = r; view.sel = 0; remember(r); draw(); }; acts.append(card); }
+        if (c.chat != null) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.onclick = () => chatOpen(c.chat, r.nama || r.username); acts.append(ch); }
+        else if (r.phone) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.onclick = () => chatWith(r.nama || r.username, r.phone, ch); acts.append(ch); }
         acts.prepend(tk); acts.append(no); box.append(acts); s2.append(box); }
       out.push(s2);
       return out;
@@ -5486,6 +5490,145 @@
       .erp-dock-fab .jgb { position: absolute; top: -8px; right: -10px; min-width: 18px; padding: 1px 6px; border-radius: 9px; font: 600 10.5px/16px system-ui, sans-serif; white-space: nowrap;
         background: #2a2d30; color: #e9e1dc; box-shadow: 0 0 0 2px #07090b; pointer-events: none; }
       .erp-dock-fab .jgb.amber { background: #e0b252; color: #1a1305; } .erp-dock-fab .jgb.red { background: #e5484d; color: #fff; }`;
+      (document.head || document.documentElement).append(css); }
+    // ---- Chat: an Inbox WA conversation in a floating panel, opened from the Dock ----
+    // Jam jaga's waiting chats, the customer card ("Chat") and Tiket NOC open the conversation here, without leaving the
+    // page: the last messages (text, photos, shared locations), a reply box with the quick replies, and Send. It uses the
+    // Inbox WA's own calls: the messages (read only), "dibaca" when the panel is opened (as opening the chat in Inbox WA
+    // does), and "balas" to send as you, with the ERP's own greeting and signature unless "Tanpa salam" is ticked.
+    // Up to three panels side by side; "–" folds one into a bubble. Outside WhatsApp's 24-hour window a reply needs a
+    // paid template, so the panel says so and links to Inbox WA instead of sending.
+    const chats = new Map(); // id → { id, el, msgs, last, info, min, timer, busy, err }
+    const chatTime = (t) => { const d = new Date(t); return d.toDateString() === new Date().toDateString() ? hhmm(d) : d.toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
+    async function chatFor(phone) { // a customer's chat id from their number (the Inbox WA's own search)
+      const d = String(phone || "").replace(/\D/g, "").replace(/^0/, "62"); if (d.length < 9) return null;
+      const j = await api(`/api/wa/inbox?cari=${encodeURIComponent(d)}&limit=5`).catch(() => null);
+      return (j?.percakapan || []).find((c) => String(c.wa_id).replace(/\D/g, "") === d)?.id ?? null;
+    }
+    function chatOpen(id, title) {
+      if (id == null) return;
+      close(); // the Dock makes way, as it does when it takes you somewhere
+      let c = chats.get(id);
+      if (c) { c.min = false; c.el.classList.remove("min"); chatDraw(c); chatRead(c); return; }
+      if (chats.size >= 3) { const oldest = [...chats.values()][0]; chatClose(oldest); }
+      c = { id, el: el("section", "erp-chat"), msgs: [], last: 0, info: null, min: false, title: title || "Chat", err: "", draft: "", noGreet: false };
+      c.el.setAttribute("aria-label", `WhatsApp chat ${c.title}`);
+      chats.set(id, c); document.body.append(c.el); chatPlace(); chatDraw(c);
+      chatLoad(c, true).then(() => chatRead(c));
+      c.timer = setInterval(() => { if (!document.hidden && (!c.min || Date.now() % 20000 < 5000)) chatLoad(c); }, 5000);
+    }
+    function chatClose(c) { clearInterval(c.timer); c.el.remove(); chats.delete(c.id); chatPlace(); }
+    function chatPlace() { let x = 84; for (const c of chats.values()) { c.el.style.right = `${x}px`; x += (c.min ? 196 : 372) + 10; } }
+    async function chatLoad(c, first) {
+      try {
+        const [d, m] = await Promise.all([api(`/api/wa/inbox/${c.id}/detail`), api(`/api/wa/inbox/${c.id}${!first && c.last ? `?since=${c.last}` : "?limit=40"}`)]);
+        c.info = d.percakapan || c.info; c.err = "";
+        const fresh = m.pesan || [];
+        if (first || m.resync) c.msgs = fresh; else { const have = new Set(c.msgs.map((x) => x.id)); for (const x of fresh) if (!have.has(x.id)) c.msgs.push(x); }
+        c.msgs = c.msgs.slice(-80); const newIn = !first && fresh.some((x) => x.arah === "masuk");
+        c.last = c.msgs.reduce((a, x) => Math.max(a, x.id), c.last);
+        if (first || fresh.length || m.resync) { chatDraw(c); if (newIn && !c.min) chatRead(c); }
+        else chatHead(c);
+      } catch (err) { c.err = err.message; chatDraw(c); }
+    }
+    const chatRead = (c) => { if (!c.min) api(`/api/wa/inbox/${c.id}/dibaca`, {}).then(() => { if (typeof jgWa === "function") jgWa(); }).catch(() => {}); };
+    const chatOpenWindow = (c) => { const t = Date.parse(c.info?.jendela_sampai_pada || ""); return t ? t > Date.now() : true; };
+    function chatHead(c) {
+      const h = c.el.querySelector(".ch-sub"); if (!h) return;
+      const t = Date.parse(c.info?.jendela_sampai_pada || ""), left = t - Date.now();
+      h.textContent = [c.info?.wa_id, c.info?.status, t ? (left > 0 ? `window ${Math.floor(left / 3600000)} j ${Math.floor((left % 3600000) / 60000)} m left` : "24-hour window closed") : ""].filter(Boolean).join(" · ");
+    }
+    function chatBubble(x, cid) {
+      const out = x.arah === "keluar", b = el("div", `ch-msg ${out ? "out" : "in"}${x.status === "gagal" ? " fail" : ""}`);
+      if (out) b.append(el("span", "ch-who", x.pengirim === "ai" ? "AI" : "CS"));
+      const loc = x.tipe === "location" && x.meta?.lokasi;
+      if (loc) { const a = el("a", null, `📍 ${loc.nama || "Lokasi dibagikan"}${loc.alamat ? ` · ${loc.alamat}` : ""}`); a.href = `https://www.google.com/maps?q=${loc.lat},${loc.lng}`; a.target = "_blank"; a.rel = "noreferrer"; b.append(a); }
+      else if (/^(image|sticker)$/.test(x.tipe) && (x.media_id || x.media_url)) {
+        const img = el("img"); img.alt = x.body || "foto"; img.loading = "lazy"; b.append(img);
+        token().then((auth) => realFetch(`/api/wa/inbox/media/${x.id}`, { headers: { authorization: auth } })).then((r) => (r.ok ? r.blob() : null)).then((bl) => { if (bl) img.src = URL.createObjectURL(bl); else img.replaceWith(el("em", null, "[foto tidak bisa dimuat]")); }).catch(() => {});
+        if (x.body) b.append(el("div", null, x.body));
+      } else if (/^(video|audio|document)$/.test(x.tipe)) { // opened from Inbox WA (its own player and download)
+        const a = el("a", null, `${x.tipe === "video" ? "🎞 Video" : x.tipe === "audio" ? "🎙 Pesan suara" : `📄 ${x.media_nama || "Dokumen"}`} · open in Inbox WA`); a.href = `/wa/inbox?c=${cid}`; b.append(a);
+        if (x.body) b.append(el("div", null, x.body));
+      } else if (x.body) b.append(el("div", null, x.body));
+      else b.append(el("em", null, `[${x.tipe || "pesan"}]`));
+      b.append(el("span", "ch-time", `${chatTime(x.dibuat_pada)}${out && x.status ? ` · ${x.status}` : ""}`));
+      return b;
+    }
+    function chatDraw(c) {
+      const head = el("header", "ch-head"), name = el("button", "ch-name"); name.type = "button";
+      name.append(el("b", null, c.info ? (c.info.nama_terdaftar || c.info.nama_kontak || c.title) : c.title), el("span", "ch-sub", ""));
+      name.onclick = () => { c.min = !c.min; c.el.classList.toggle("min", c.min); chatPlace(); if (!c.min) { chatDraw(c); chatRead(c); } };
+      const tools = el("span", "ch-tools");
+      const erp = el("a", null, "↗"); erp.href = `/wa/inbox?c=${c.id}`; erp.title = "Open in Inbox WA";
+      const mn = el("button", null, "–"); mn.type = "button"; mn.title = "Fold"; mn.onclick = () => { c.min = !c.min; c.el.classList.toggle("min", c.min); chatPlace(); if (!c.min) chatDraw(c); };
+      const x = el("button", null, "×"); x.type = "button"; x.title = "Close"; x.onclick = () => chatClose(c);
+      tools.append(erp, mn, x); head.append(name, tools);
+      if (c.min) { c.el.replaceChildren(head); chatHead(c); return; }
+      const body = el("div", "ch-body");
+      if (c.err) body.append(el("p", "ch-note", `Inbox WA didn't answer: ${c.err}`));
+      else if (!c.info) body.append(el("p", "ch-note", "Loading the chat…"));
+      let day = "";
+      for (const m of c.msgs) { const d = new Date(m.dibuat_pada).toDateString(); if (d !== day) { day = d; body.append(el("div", "ch-day", d === new Date().toDateString() ? "Hari ini" : new Date(m.dibuat_pada).toLocaleDateString("id-ID", { day: "numeric", month: "short" }))); } body.append(chatBubble(m, c.id)); }
+      const foot = el("footer", "ch-foot");
+      if (c.info && !chatOpenWindow(c)) {
+        const p = el("p", "ch-note"); const a = el("a", null, "Inbox WA"); a.href = `/wa/inbox?c=${c.id}`;
+        p.append("The 24-hour window is closed: WhatsApp only allows a paid template now. Send it from ", a, "."); foot.append(p);
+      } else {
+        const quick = el("div", "ch-quick"); let own = []; try { own = JSON.parse(localStorage.getItem(QUICK)) || []; } catch {}
+        for (const [l, t] of [...QUICK_START, ...own]) { const q = el("button", null, l); q.type = "button"; q.title = t; q.onclick = () => { ta.value = t; c.draft = t; ta.focus(); }; quick.append(q); }
+        const ta = el("textarea"); ta.rows = 2; ta.placeholder = "Tulis balasan… (Enter kirim, Shift+Enter baris baru)"; ta.value = c.draft; ta.oninput = () => { c.draft = ta.value; };
+        const row = el("div", "ch-row"), ng = el("label"), cb = el("input"); cb.type = "checkbox"; cb.checked = c.noGreet; cb.onchange = () => { c.noGreet = cb.checked; }; ng.append(cb, " Tanpa salam");
+        const send = el("button", "btn primary", "Kirim"); send.type = "button";
+        const go = async () => {
+          const text = ta.value.trim(); if (!text || c.busy) return;
+          c.busy = true; send.disabled = true; send.textContent = "Mengirim…";
+          try { await api(`/api/wa/inbox/${c.id}/balas`, { text, tanpaSalam: c.noGreet, tanpaTtd: false }); c.draft = ""; await chatLoad(c); if (typeof jgWa === "function") jgWa(); }
+          catch (err) { c.err = ""; send.textContent = "Kirim"; alert(`Not sent: ${err.message}`); }
+          finally { c.busy = false; send.disabled = false; send.textContent = "Kirim"; }
+        };
+        send.onclick = go; ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } };
+        row.append(ng, send); foot.append(quick, ta, row);
+        setTimeout(() => ta.isConnected && document.activeElement === document.body && ta.focus(), 0);
+      }
+      const keepFocus = c.el.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA";
+      c.el.replaceChildren(head, body, foot); chatHead(c);
+      body.scrollTop = body.scrollHeight;
+      if (keepFocus) { const t = c.el.querySelector("textarea"); t?.focus(); t?.setSelectionRange(t.value.length, t.value.length); }
+    }
+    // the card's and Tiket NOC's "Chat": find their chat by number, then open it
+    async function chatWith(name, phone, btn) {
+      if (btn) { btn.disabled = true; btn.textContent = "Finding the chat…"; }
+      const id = await chatFor(phone);
+      if (btn) { btn.disabled = false; btn.textContent = id == null ? "No WA chat" : "Chat"; }
+      if (id != null) chatOpen(id, name);
+    }
+    { const css = document.createElement("style"); css.id = "erp-chat"; css.textContent = `
+      .erp-chat { position: fixed; bottom: 16px; z-index: 2147483001; width: 372px; height: min(560px, calc(100vh - 32px)); display: flex; flex-direction: column;
+        background: #0b0e10; color: #e9e1dc; border: 1px solid #262727; border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.45); font: 13px/1.4 system-ui, sans-serif; overflow: hidden; }
+      .erp-chat.min { width: 196px; height: auto; }
+      .erp-chat .ch-head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 12px; border-bottom: 1px solid #262727; background: #101416; }
+      .erp-chat .ch-name { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; padding: 0; }
+      .erp-chat .ch-name b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+      .erp-chat .ch-sub { font-size: 11px; color: #8a8b8a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+      .erp-chat .ch-tools { display: flex; gap: 2px; } .erp-chat .ch-tools > * { width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: #b3b0af; font-size: 15px; cursor: pointer; text-decoration: none; }
+      .erp-chat .ch-tools > *:hover { background: #1a1d1e; color: #efefed; }
+      .erp-chat .ch-body { flex: 1; overflow-y: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+      .erp-chat .ch-day { align-self: center; font-size: 11px; color: #8a8b8a; background: #15191b; padding: 1px 8px; border-radius: 6px; margin: 6px 0 2px; }
+      .erp-chat .ch-msg { max-width: 82%; padding: 6px 9px; border-radius: 9px; white-space: pre-wrap; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 2px; }
+      .erp-chat .ch-msg.in { align-self: flex-start; background: #1b2124; border-top-left-radius: 2px; }
+      .erp-chat .ch-msg.out { align-self: flex-end; background: #1f3a33; border-top-right-radius: 2px; } .erp-chat .ch-msg.fail { box-shadow: 0 0 0 1px #e5484d; }
+      .erp-chat .ch-msg img { max-width: 100%; max-height: 220px; border-radius: 6px; } .erp-chat .ch-msg a { color: #9fd3ff; }
+      .erp-chat .ch-who { font-size: 10.5px; color: #8fc9b5; font-weight: 600; } .erp-chat .ch-time { align-self: flex-end; font-size: 10.5px; color: #8a8b8a; }
+      .erp-chat .ch-note { color: #b3b0af; font-size: 12px; margin: 6px 2px; } .erp-chat .ch-note a { color: #e9e1dc; }
+      .erp-chat .ch-foot { border-top: 1px solid #262727; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+      .erp-chat .ch-quick { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; } .erp-chat .ch-quick button { flex: none; border: 1px solid #363738; background: none; color: #b3b0af; border-radius: 999px; padding: 2px 9px; font: inherit; font-size: 11.5px; cursor: pointer; }
+      .erp-chat .ch-quick button:hover { color: #efefed; border-color: #8a8b8a; }
+      .erp-chat textarea { resize: none; width: 100%; box-sizing: border-box; background: #07090b; color: #efefed; border: 1px solid #363738; border-radius: 8px; padding: 7px 9px; font: inherit; }
+      .erp-chat textarea:focus { outline: none; border-color: #e9e1dc; }
+      .erp-chat .ch-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #b3b0af; }
+      .erp-chat .ch-row .btn { border: 0; border-radius: 8px; padding: 6px 14px; background: #e9e1dc; color: #07090b; font: inherit; font-weight: 600; cursor: pointer; } .erp-chat .ch-row .btn:disabled { opacity: .6; }
+      @media (prefers-reduced-motion: no-preference) { .erp-chat { animation: erp-chat-in .18s ease-out; } @keyframes erp-chat-in { from { opacity: 0; transform: translateY(8px); } } }`;
       (document.head || document.documentElement).append(css); }
     // ---- Data health: which numbers to trust ----
     // OLT polling age (a list not read for days makes the PON board and signal watch stale), routers whose session feed
@@ -5693,7 +5836,7 @@
       const tech = techBox(r);
       const acts = el("div", "actions rise"); acts.style.setProperty("--i", "2");
       const act = (label, fn, primary) => { const b = el("button", `btn${primary ? " primary" : ""}`, label); b.type = "button"; b.onclick = fn; acts.append(b); };
-      act("Open in LDN", () => openIn.ldn(r), true); act("Remote ↗", () => remoteGo(r)); act("Invoices", () => openIn.invoices(r)); act("Map Terpadu", () => openIn.map(r)); act("Master", () => openIn.master(r)); act("Open ticket", () => openTicket(r));
+      act("Open in LDN", () => openIn.ldn(r), true); act("Remote ↗", () => remoteGo(r)); act("Invoices", () => openIn.invoices(r)); act("Map Terpadu", () => openIn.map(r)); act("Master", () => openIn.master(r)); act("Open ticket", () => openTicket(r)); if (digits(r.phone)) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.title = "Their WhatsApp chat, in a panel here"; ch.onclick = () => chatWith(r.nama || r.username, r.phone, ch); acts.append(ch); }
       const loc = where(r); if (loc) { const a = el("a", "btn", "Google Maps"); a.href = `https://www.google.com/maps?q=${loc.lat},${loc.lng}`; a.target = "_blank"; a.rel = "noreferrer"; acts.append(a); }
       const link = linkBox(r), lb = el("button", "btn", "1× link"); lb.type = "button"; lb.onclick = () => link.send();
       lb.title = !r.customerDocId ? "Needs the customer list refreshed (LDN → Pelanggan → Update)" : !digits(r.phone) ? "No phone number: the ERP needs one to send the link" : "Make the one-click login link and send it on WhatsApp, as Master Pelanggan does";
