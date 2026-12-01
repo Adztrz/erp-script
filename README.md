@@ -60,7 +60,7 @@ From 1 December every customer disturbance needs a ticket. **Open ticket** on th
 
 From 1 December, NOC & CS are sanctioned for a customer WhatsApp left over 30 minutes without a reply on shift, and for a disturbance handled without a ticket. **Jam jaga** (first in the Dock's Tools) watches both:
 
-- **WhatsApp waiting for a reply**: the Inbox WA chats where the customer wrote last (its own "belum dibalas" filter) from the last 12 hours, longest waiting first, amber from 15 minutes and red from 25. Each opens the chat in Inbox WA. The Dock's button carries a badge with how many wait and the longest wait (`3 · 22m`), and plays one soft chime per chat at 20 minutes (one tab chimes). Only the chat list is read: no chat is opened and nothing is marked read.
+- **WhatsApp waiting for a reply**: the Inbox WA chats where the customer wrote last (its own "belum dibalas" filter) from the last 12 hours, leaving out a chat marked Selesai whose last message staff has already read (an "ok" after closing), longest waiting first, amber from 15 minutes and red from 25. Each opens the chat in Inbox WA. The Dock's button carries a badge with how many wait and the longest wait (`3 · 22m`), and plays one soft chime per chat at 20 minutes (one tab chimes). Only the chat list is read: no chat is opened and nothing is marked read.
 - **Today, no ticket yet**: customers who wrote on WhatsApp today, or that the Dock did something for (Putus sesi, reboot, WiFi…), with no ticket from the last 24 hours and none open. Each has **Open ticket** (the Buat Tiket form, filled) and **Not a disturbance** (hidden for today).
 
 ### Tiket NOC

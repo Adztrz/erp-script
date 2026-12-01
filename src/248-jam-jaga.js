@@ -14,8 +14,11 @@
       try {
         const [a, b] = await Promise.all([api("/api/wa/inbox?saring=belum_dibalas&limit=100"), api("/api/wa/inbox?limit=100")]);
         const since = Date.now() - 12 * 3600000;
-        jg.wa = (a.percakapan || []).map((c) => ({ id: c.id, name: jgName(c), wa: c.wa_id, desa: c.area_desa || "", status: c.status, doc: c.customer_fs_id || "", at: Date.parse(c.pesan_terakhir_pada) || 0 }))
-          .filter((c) => c.at > since).sort((x, y) => x.at - y.at);
+        // a chat marked Selesai whose last message (an "ok", a thank-you) staff has already read counts as handled; a new
+        // message on a closed chat that nobody has read yet still shows, and Baru / Ditangani show until they get a reply
+        jg.wa = (a.percakapan || []).map((c) => ({ id: c.id, name: jgName(c), wa: c.wa_id, desa: c.area_desa || "", status: c.status, doc: c.customer_fs_id || "",
+            at: Date.parse(c.pesan_terakhir_pada) || 0, read: Date.parse(c.dibaca_staf_pada) || 0 }))
+          .filter((c) => c.at > since && !(c.status === "selesai" && c.read >= c.at)).sort((x, y) => x.at - y.at);
         jg.all = b.percakapan || []; jg.waAt = Date.now(); jg.waErr = "";
       } catch (err) { jg.waErr = err.message; jg.waAt = Date.now(); }
       jgBadge(); jgChime();
@@ -84,7 +87,7 @@
       else for (const c of jg.wa) {
         const m = jgMin(c.at), row = el("a", "item"); row.href = `/wa/inbox?c=${c.id}`; row.title = "Open the chat in Inbox WA (this marks it read)";
         row.append(el("span", `dot ${m >= 25 ? "down" : m >= 15 ? "drop" : "ok"}`), el("span", "t", c.name), el("span", "r", m < 60 ? `${m} mnt` : `${Math.floor(m / 60)} j ${m % 60} m`),
-          el("span", "s", [c.wa, c.desa, c.status === "selesai" ? "wrote again after the chat was closed" : c.status].filter(Boolean).join(" · ")));
+          el("span", "s", [c.wa, c.desa, c.status === "selesai" ? "new message on a closed chat, not read yet" : c.status].filter(Boolean).join(" · ")));
         s1.append(row); }
       out.push(s1);
       // 2. disturbances without a ticket

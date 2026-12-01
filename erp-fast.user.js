@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.46.0
+// @version      3.46.1
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -5376,8 +5376,11 @@
       try {
         const [a, b] = await Promise.all([api("/api/wa/inbox?saring=belum_dibalas&limit=100"), api("/api/wa/inbox?limit=100")]);
         const since = Date.now() - 12 * 3600000;
-        jg.wa = (a.percakapan || []).map((c) => ({ id: c.id, name: jgName(c), wa: c.wa_id, desa: c.area_desa || "", status: c.status, doc: c.customer_fs_id || "", at: Date.parse(c.pesan_terakhir_pada) || 0 }))
-          .filter((c) => c.at > since).sort((x, y) => x.at - y.at);
+        // a chat marked Selesai whose last message (an "ok", a thank-you) staff has already read counts as handled; a new
+        // message on a closed chat that nobody has read yet still shows, and Baru / Ditangani show until they get a reply
+        jg.wa = (a.percakapan || []).map((c) => ({ id: c.id, name: jgName(c), wa: c.wa_id, desa: c.area_desa || "", status: c.status, doc: c.customer_fs_id || "",
+            at: Date.parse(c.pesan_terakhir_pada) || 0, read: Date.parse(c.dibaca_staf_pada) || 0 }))
+          .filter((c) => c.at > since && !(c.status === "selesai" && c.read >= c.at)).sort((x, y) => x.at - y.at);
         jg.all = b.percakapan || []; jg.waAt = Date.now(); jg.waErr = "";
       } catch (err) { jg.waErr = err.message; jg.waAt = Date.now(); }
       jgBadge(); jgChime();
@@ -5446,7 +5449,7 @@
       else for (const c of jg.wa) {
         const m = jgMin(c.at), row = el("a", "item"); row.href = `/wa/inbox?c=${c.id}`; row.title = "Open the chat in Inbox WA (this marks it read)";
         row.append(el("span", `dot ${m >= 25 ? "down" : m >= 15 ? "drop" : "ok"}`), el("span", "t", c.name), el("span", "r", m < 60 ? `${m} mnt` : `${Math.floor(m / 60)} j ${m % 60} m`),
-          el("span", "s", [c.wa, c.desa, c.status === "selesai" ? "wrote again after the chat was closed" : c.status].filter(Boolean).join(" · ")));
+          el("span", "s", [c.wa, c.desa, c.status === "selesai" ? "new message on a closed chat, not read yet" : c.status].filter(Boolean).join(" · ")));
         s1.append(row); }
       out.push(s1);
       // 2. disturbances without a ticket
