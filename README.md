@@ -56,6 +56,13 @@ Colours everywhere in the Dock and on its maps: online green, isolir red, offlin
 
 From 1 December every customer disturbance needs a ticket. **Open ticket** on the customer card (and in the card's **Down?** box, where the summary becomes the description) opens the ERP's own Tiket → "Buat Tiket Baru" form, already filled: the description is written (`Gangguan pelanggan CONTOH (budi0101): …`) and the "Jenis Kendala" list is opened for you. Choose a customer type such as Gangguan Pelanggan and the customer is picked for you: the exact one, matched through the ERP's own customer search, even when several share the name. Check it, set the priority or team if needed, and press **Kirim Tiket** yourself. The Dock never sends a ticket: the ERP's form makes the SPK with it, routes it to the team and warns about a duplicate SPK, as always.
 
+### Jam jaga
+
+From 1 December, NOC & CS are sanctioned for a customer WhatsApp left over 30 minutes without a reply on shift, and for a disturbance handled without a ticket. **Jam jaga** (first in the Dock's Tools) watches both:
+
+- **WhatsApp waiting for a reply**: the Inbox WA chats where the customer wrote last (its own "belum dibalas" filter) from the last 12 hours, longest waiting first, amber from 15 minutes and red from 25. Each opens the chat in Inbox WA. The Dock's button carries a badge with how many wait and the longest wait (`3 · 22m`), and plays one soft chime per chat at 20 minutes (one tab chimes). Only the chat list is read: no chat is opened and nothing is marked read.
+- **Today, no ticket yet**: customers who wrote on WhatsApp today, or that the Dock did something for (Putus sesi, reboot, WiFi…), with no ticket from the last 24 hours and none open. Each has **Open ticket** (the Buat Tiket form, filled) and **Not a disturbance** (hidden for today).
+
 ### Tiket NOC
 
 The Dock's **Tiket NOC** tool lists the tickets assigned to Tim NOC. The ERP's Tiket page loads only the 500 newest tickets of every team, so older NOC tickets that are still open fall off it; here every open one is read, however old, plus the newest 500 of the rest. Tabs: Aktif, Lewat SLA (the page's own rule: Terbuka over 24 hours or Sedang Diproses over 48 hours without an update, longest first), Terselesaikan and Semua, with a search over ID, name and problem. Open a ticket for its full text, dates, category, priority and SPK, and:

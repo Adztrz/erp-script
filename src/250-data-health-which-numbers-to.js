@@ -141,6 +141,7 @@
       else if (view.mode === "incident") parts.push(incidentView(view.inc));
       else if (view.mode === "journal") parts.push(...journalView());
       else if (view.mode === "tickets") parts.push(...ntView());
+      else if (view.mode === "jaga") parts.push(...jagaView());
       else if (view.mode === "history") parts.push(...historyView());
       else if (!view.q.trim()) parts.push(...homeView());
       else parts.push(...resultsView(view.q));
@@ -162,7 +163,7 @@
       SHORTCUTS.forEach(([label, path, icon], i) => { const t = el("button", "tile rise"); t.type = "button"; t.style.setProperty("--i", String(i)); t.append(svg(icon), label);
         t.onclick = path === "/customer-map" ? () => { view.mode = "map"; view.mapFull = true; view.card = null; drawBody(); } : () => go(path); g.append(t); }); // Map Terpadu: the Dock's own map
       out.push(g);
-      const e4 = el("div", "eyebrow"); e4.append("Tools"); out.push(e4, radarItem(0), ntToolItem(1), historyItem(2), journalItem(3), boardItem(4, "pon"), boardItem(5, "signal"), boardItem(6, "health"), spkToolItem(7, "bulk"), spkToolItem(8, "review")); // Bulk Lunas shows when searched (or a list is pasted)
+      const e4 = el("div", "eyebrow"); e4.append("Tools"); out.push(e4, jagaItem(0), radarItem(1), ntToolItem(2), historyItem(3), journalItem(4), boardItem(5, "pon"), boardItem(6, "signal"), boardItem(7, "health"), spkToolItem(8, "bulk"), spkToolItem(9, "review")); // Bulk Lunas shows when searched (or a list is pasted)
       const recent = ls.get(RECENT, []).map((u) => customers?.find((r) => r.username === u)).filter(Boolean);
       if (recent.length) { const e3 = el("div", "eyebrow"); e3.append("Recent customers"); out.push(e3, ...recent.slice(0, 5).map(custItem)); }
       if (!customers) out.push(el("p", "note", "To look customers up here, open LDN Radius → Pelanggan once: its fast search keeps the list in this browser."));
