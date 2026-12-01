@@ -40,9 +40,9 @@
       const m = w.length ? jgMin(w[0].at) : 0, lv = w.length ? jgLevel(m) : "calm";
       p.className = `jg-pill ${lv}`;
       p.replaceChildren(...(w.length ? [el("b", null, `${w.length} chat`), el("span", null, jgLeft(m))] : []), ...(sig ? [el("span", "sub", `${sig} tanpa tiket`)] : []));
-      p.title = w.length ? `${w.length} chat WhatsApp menunggu balasan; yang terlama ${jgDur(m)} (batas ${JG_LIMIT} mnt). Klik untuk membukanya.` : `${sig} pelanggan dengan tanda gangguan belum punya tiket`;
+      p.title = w.length ? `${w.length} chat WhatsApp menunggu balasan; yang terlama ${jgDur(m)} (batas ${JG_LIMIT} mnt). Klik untuk membuka semuanya (tab, yang terlama dulu).` : `${sig} pelanggan dengan tanda gangguan belum punya tiket`;
       p.setAttribute("aria-label", p.title);
-      p.onclick = () => (w.length ? chatOpen(w[0].id, w[0].name) : (open(), view.mode = "jaga", view.card = null, drawBody(), jgCandidates()));
+      p.onclick = () => (w.length ? chatOpenAll(w.map((c) => ({ id: c.id, name: titleCase(c.name) }))) : (open(), view.mode = "jaga", view.card = null, drawBody(), jgCandidates()));
       const f = document.querySelector(".erp-dock-fab")?.getBoundingClientRect();
       if (f && f.width) { p.style.right = `${Math.round(innerWidth - f.left + 10)}px`; p.style.bottom = `${Math.round(innerHeight - f.bottom + (f.height - 34) / 2)}px`; }
       else { p.style.right = "16px"; p.style.bottom = "16px"; }

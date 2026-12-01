@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.50.0
+// @version      3.50.1
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -5404,9 +5404,9 @@
       const m = w.length ? jgMin(w[0].at) : 0, lv = w.length ? jgLevel(m) : "calm";
       p.className = `jg-pill ${lv}`;
       p.replaceChildren(...(w.length ? [el("b", null, `${w.length} chat`), el("span", null, jgLeft(m))] : []), ...(sig ? [el("span", "sub", `${sig} tanpa tiket`)] : []));
-      p.title = w.length ? `${w.length} chat WhatsApp menunggu balasan; yang terlama ${jgDur(m)} (batas ${JG_LIMIT} mnt). Klik untuk membukanya.` : `${sig} pelanggan dengan tanda gangguan belum punya tiket`;
+      p.title = w.length ? `${w.length} chat WhatsApp menunggu balasan; yang terlama ${jgDur(m)} (batas ${JG_LIMIT} mnt). Klik untuk membuka semuanya (tab, yang terlama dulu).` : `${sig} pelanggan dengan tanda gangguan belum punya tiket`;
       p.setAttribute("aria-label", p.title);
-      p.onclick = () => (w.length ? chatOpen(w[0].id, w[0].name) : (open(), view.mode = "jaga", view.card = null, drawBody(), jgCandidates()));
+      p.onclick = () => (w.length ? chatOpenAll(w.map((c) => ({ id: c.id, name: titleCase(c.name) }))) : (open(), view.mode = "jaga", view.card = null, drawBody(), jgCandidates()));
       const f = document.querySelector(".erp-dock-fab")?.getBoundingClientRect();
       if (f && f.width) { p.style.right = `${Math.round(innerWidth - f.left + 10)}px`; p.style.bottom = `${Math.round(innerHeight - f.bottom + (f.height - 34) / 2)}px`; }
       else { p.style.right = "16px"; p.style.bottom = "16px"; }
@@ -5613,6 +5613,14 @@
       if (id != null) chatOpen(id, name);
     }
     const chatTab = () => chw.tabs.find((t) => t.id === chw.cur);
+    // several at once (the pill: every chat waiting for a reply), as tabs; only the one on show is marked read
+    function chatOpenAll(list) {
+      const pick = list.slice(0, 5); if (!pick.length) return;
+      for (const c of pick.slice(1)) if (!chw.tabs.some((x) => x.id === c.id)) { if (chw.tabs.length >= 5) chw.tabs.shift();
+        const t = { id: c.id, title: c.name || "Chat", msgs: [], last: 0, info: null, err: "", draft: chatDrafts.get(c.id) || "", files: [], busy: false }; chw.tabs.push(t); chatLoad(t, true); }
+      chatOpen(pick[0].id, pick[0].name);
+    }
+    function chatSwitch(id) { const t = chw.tabs.find((x) => x.id === id); if (!t || (chw.cur === id && !chw.min)) return; chw.cur = id; chw.min = false; chatDraw(); chatRead(t); }
     function chatOpen(id, title) {
       if (id == null) return;
       close(); // the Dock makes way
@@ -5673,6 +5681,14 @@
       e.addEventListener("click", (ev) => { if (moved) { ev.stopPropagation(); ev.preventDefault(); } }, true); // a drag that began on a tab isn't a click
       e.addEventListener("dblclick", (ev) => { if (ev.target.closest(".ch-head") && !ev.target.closest(".ch-tools")) { ls.set(CH_POS, null); chatPlace(); } });
     }
+    addEventListener("keydown", (ev) => { // Alt+↑ / Alt+↓ move between the chat tabs (Alt+← and Alt+1… are Firefox's own Back and tab keys)
+      if (!chw.el || chw.min || !ev.altKey || ev.ctrlKey || ev.metaKey || chw.tabs.length < 2) return;
+      const i = chw.tabs.findIndex((x) => x.id === chw.cur); let to = -1;
+      if (ev.key === "ArrowDown") to = (i + 1) % chw.tabs.length; else if (ev.key === "ArrowUp") to = (i - 1 + chw.tabs.length) % chw.tabs.length;
+      if (to < 0) return; ev.preventDefault(); ev.stopPropagation(); chatSwitch(chw.tabs[to].id);
+    }, true);
+    // the waiting marks on the tabs follow Jam jaga's readings
+    setInterval(() => { if (chw.el && !chw.min) chatDrawTabs(); }, 30000);
     addEventListener("keydown", (ev) => {
       if (ev.key !== "Escape" || !chw.el || chw.min || ev.defaultPrevented || document.querySelector(".ch-lightbox")) return;
       const a = document.activeElement; if (a && a !== document.body && !chw.el.contains(a)) return; // typing somewhere else on the page: not ours
@@ -5702,8 +5718,11 @@
       const box = chw.el?.querySelector(".ch-tabs"); if (!box) return;
       box.replaceChildren(...chw.tabs.map((t) => {
         const b = el("button", `ch-tab${t.id === chw.cur ? " on" : ""}`); b.type = "button"; b.setAttribute("aria-pressed", String(t.id === chw.cur));
-        b.append(el("b", null, t.info ? (t.info.nama_terdaftar || t.info.nama_kontak || t.title) : t.title), el("span", "ch-sub", ""));
-        b.onclick = () => { if (chw.cur === t.id && !chw.min) return; chw.cur = t.id; chw.min = false; chatDraw(); chatRead(t); };
+        const w = (typeof jg === "object" && jg.wa || []).find((x) => x.id === t.id), m = w ? jgMin(w.at) : null; // still waiting for a reply?
+        const top = el("span", "ch-tabtop"); if (w) top.append(el("i", `ch-wait ${jgLevel(m)}`));
+        top.append(el("b", null, t.info ? (t.info.nama_terdaftar || t.info.nama_kontak || t.title) : t.title)); if (w) top.append(el("span", `ch-left ${jgLevel(m)}`, jgLeft(m)));
+        b.append(top, el("span", "ch-sub", "")); b.title = "Alt+↑ / Alt+↓ pindah chat";
+        b.onclick = () => chatSwitch(t.id);
         return b; }));
       chatSub();
     }
@@ -5832,7 +5851,10 @@
       .erp-chat .ch-tabs { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
       .erp-chat .ch-tab { min-width: 0; max-width: 320px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 14px 9px; border: 0; border-radius: 9px 9px 0 0;
         background: none; color: var(--ch-dim); font: inherit; text-align: left; cursor: pointer; box-shadow: inset 0 -2px 0 transparent; }
-      .erp-chat .ch-tab b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; }
+      .erp-chat .ch-tabtop { display: flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
+      .erp-chat .ch-wait { width: 7px; height: 7px; border-radius: 50%; flex: none; background: #5a5d5e; } .erp-chat .ch-wait.warn { background: #e0b252; } .erp-chat .ch-wait.late { background: #f12614; }
+      .erp-chat .ch-left { flex: none; font-size: 11.5px; font-weight: 600; color: var(--ch-dim); font-variant-numeric: tabular-nums; } .erp-chat .ch-left.warn { color: #e0b252; } .erp-chat .ch-left.late { color: #ff7a6b; }
+      .erp-chat .ch-tab b { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; }
       .erp-chat .ch-tab:hover { color: var(--ch-text); } .erp-chat .ch-tab.on { color: var(--ch-text); background: var(--ch-bg); box-shadow: inset 0 -2px 0 var(--ch-bone); }
       .erp-chat .ch-sub { font-size: 11.5px; color: var(--ch-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-variant-numeric: tabular-nums; }
       .erp-chat .ch-tools { display: flex; align-items: center; gap: 2px; padding-bottom: 6px; }

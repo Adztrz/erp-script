@@ -29,6 +29,14 @@
       if (id != null) chatOpen(id, name);
     }
     const chatTab = () => chw.tabs.find((t) => t.id === chw.cur);
+    // several at once (the pill: every chat waiting for a reply), as tabs; only the one on show is marked read
+    function chatOpenAll(list) {
+      const pick = list.slice(0, 5); if (!pick.length) return;
+      for (const c of pick.slice(1)) if (!chw.tabs.some((x) => x.id === c.id)) { if (chw.tabs.length >= 5) chw.tabs.shift();
+        const t = { id: c.id, title: c.name || "Chat", msgs: [], last: 0, info: null, err: "", draft: chatDrafts.get(c.id) || "", files: [], busy: false }; chw.tabs.push(t); chatLoad(t, true); }
+      chatOpen(pick[0].id, pick[0].name);
+    }
+    function chatSwitch(id) { const t = chw.tabs.find((x) => x.id === id); if (!t || (chw.cur === id && !chw.min)) return; chw.cur = id; chw.min = false; chatDraw(); chatRead(t); }
     function chatOpen(id, title) {
       if (id == null) return;
       close(); // the Dock makes way
@@ -89,6 +97,14 @@
       e.addEventListener("click", (ev) => { if (moved) { ev.stopPropagation(); ev.preventDefault(); } }, true); // a drag that began on a tab isn't a click
       e.addEventListener("dblclick", (ev) => { if (ev.target.closest(".ch-head") && !ev.target.closest(".ch-tools")) { ls.set(CH_POS, null); chatPlace(); } });
     }
+    addEventListener("keydown", (ev) => { // Alt+↑ / Alt+↓ move between the chat tabs (Alt+← and Alt+1… are Firefox's own Back and tab keys)
+      if (!chw.el || chw.min || !ev.altKey || ev.ctrlKey || ev.metaKey || chw.tabs.length < 2) return;
+      const i = chw.tabs.findIndex((x) => x.id === chw.cur); let to = -1;
+      if (ev.key === "ArrowDown") to = (i + 1) % chw.tabs.length; else if (ev.key === "ArrowUp") to = (i - 1 + chw.tabs.length) % chw.tabs.length;
+      if (to < 0) return; ev.preventDefault(); ev.stopPropagation(); chatSwitch(chw.tabs[to].id);
+    }, true);
+    // the waiting marks on the tabs follow Jam jaga's readings
+    setInterval(() => { if (chw.el && !chw.min) chatDrawTabs(); }, 30000);
     addEventListener("keydown", (ev) => {
       if (ev.key !== "Escape" || !chw.el || chw.min || ev.defaultPrevented || document.querySelector(".ch-lightbox")) return;
       const a = document.activeElement; if (a && a !== document.body && !chw.el.contains(a)) return; // typing somewhere else on the page: not ours
@@ -118,8 +134,11 @@
       const box = chw.el?.querySelector(".ch-tabs"); if (!box) return;
       box.replaceChildren(...chw.tabs.map((t) => {
         const b = el("button", `ch-tab${t.id === chw.cur ? " on" : ""}`); b.type = "button"; b.setAttribute("aria-pressed", String(t.id === chw.cur));
-        b.append(el("b", null, t.info ? (t.info.nama_terdaftar || t.info.nama_kontak || t.title) : t.title), el("span", "ch-sub", ""));
-        b.onclick = () => { if (chw.cur === t.id && !chw.min) return; chw.cur = t.id; chw.min = false; chatDraw(); chatRead(t); };
+        const w = (typeof jg === "object" && jg.wa || []).find((x) => x.id === t.id), m = w ? jgMin(w.at) : null; // still waiting for a reply?
+        const top = el("span", "ch-tabtop"); if (w) top.append(el("i", `ch-wait ${jgLevel(m)}`));
+        top.append(el("b", null, t.info ? (t.info.nama_terdaftar || t.info.nama_kontak || t.title) : t.title)); if (w) top.append(el("span", `ch-left ${jgLevel(m)}`, jgLeft(m)));
+        b.append(top, el("span", "ch-sub", "")); b.title = "Alt+↑ / Alt+↓ pindah chat";
+        b.onclick = () => chatSwitch(t.id);
         return b; }));
       chatSub();
     }
@@ -248,7 +267,10 @@
       .erp-chat .ch-tabs { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
       .erp-chat .ch-tab { min-width: 0; max-width: 320px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 14px 9px; border: 0; border-radius: 9px 9px 0 0;
         background: none; color: var(--ch-dim); font: inherit; text-align: left; cursor: pointer; box-shadow: inset 0 -2px 0 transparent; }
-      .erp-chat .ch-tab b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; }
+      .erp-chat .ch-tabtop { display: flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
+      .erp-chat .ch-wait { width: 7px; height: 7px; border-radius: 50%; flex: none; background: #5a5d5e; } .erp-chat .ch-wait.warn { background: #e0b252; } .erp-chat .ch-wait.late { background: #f12614; }
+      .erp-chat .ch-left { flex: none; font-size: 11.5px; font-weight: 600; color: var(--ch-dim); font-variant-numeric: tabular-nums; } .erp-chat .ch-left.warn { color: #e0b252; } .erp-chat .ch-left.late { color: #ff7a6b; }
+      .erp-chat .ch-tab b { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; }
       .erp-chat .ch-tab:hover { color: var(--ch-text); } .erp-chat .ch-tab.on { color: var(--ch-text); background: var(--ch-bg); box-shadow: inset 0 -2px 0 var(--ch-bone); }
       .erp-chat .ch-sub { font-size: 11.5px; color: var(--ch-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-variant-numeric: tabular-nums; }
       .erp-chat .ch-tools { display: flex; align-items: center; gap: 2px; padding-bottom: 6px; }
