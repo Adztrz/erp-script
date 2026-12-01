@@ -58,10 +58,11 @@ From 1 December every customer disturbance needs a ticket. **Open ticket** on th
 
 ### Jam jaga
 
-From 1 December, NOC & CS are sanctioned for a customer WhatsApp left over 30 minutes without a reply on shift, and for a disturbance handled without a ticket. **Jam jaga** (first in the Dock's Tools) watches both:
+From 1 December, NOC & CS are sanctioned for a customer WhatsApp left over 30 minutes without a reply on shift, and for a disturbance handled without a ticket. **Jam jaga** (first in the Dock's Tools, in Bahasa Indonesia) watches both:
 
-- **WhatsApp waiting for a reply**: the Inbox WA chats where the customer wrote last (its own "belum dibalas" filter) from the last 12 hours, leaving out a chat marked Selesai whose last message staff has already read (an "ok" after closing), longest waiting first, amber from 15 minutes and red from 25. Each opens the chat in Inbox WA. The Dock's button carries a badge with how many wait and the longest wait (`3 · 22m`), and plays one soft chime per chat at 20 minutes (one tab chimes). Only the chat list is read: no chat is opened and nothing is marked read.
-- **Today, no ticket yet**: customers who wrote on WhatsApp today, or that the Dock did something for (Putus sesi, reboot, WiFi…), with no ticket from the last 24 hours and none open. Each has **Open ticket** (the Buat Tiket form, filled) and **Not a disturbance** (hidden for today).
+- **Menunggu balasan**: the Inbox WA chats where the customer wrote last (its own "belum dibalas" filter) from the last 12 hours, leaving out a chat marked Selesai whose last message staff has already read. The longest waiting first, each with how long it has waited and the time left before 30 minutes ("12 mnt · sisa 18 mnt", "lewat 3 mnt"): grey, amber from 15 minutes, red from 25. A click opens the chat in the Chat window.
+- **The alarm**: a pill beside the Dock's button with the number of chats and the time left on the oldest (`2 chat · sisa 9 mnt`), plus how many customers with a sign of trouble have no ticket. A click opens the oldest chat. From 25 minutes it turns red and pulses, and the tab's title and icon carry it too ("(2) sisa 4 mnt · …"), so it shows from other tabs. One chime (three rising notes) per chat at 20 minutes, in one tab.
+- **Hari ini, belum ada tiket**: customers who wrote on WhatsApp today, or that the Dock did something for (Putus sesi, reboot, WiFi…), with no ticket from the last 24 hours and none open. Those with a sign of trouble (a Dock action, or offline now) come first with **Buat tiket** (the ERP's form, filled); chat-only ones are folded under "Hanya chat". A customer whose tickets couldn't be looked up stays listed, marked, with "Coba lagi". **Bukan gangguan** hides a customer for today, with Urungkan right after and a "Disembunyikan hari ini" list to bring them back. "dicek HH.MM" and **Cek lagi** at the top.
 
 ### Chat panel
 
