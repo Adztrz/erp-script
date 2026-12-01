@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.49.0
+// @version      3.50.0
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -5617,13 +5617,14 @@
       if (id == null) return;
       close(); // the Dock makes way
       let t = chw.tabs.find((x) => x.id === id);
-      if (!t) { if (chw.tabs.length >= 5) chw.tabs.shift(); t = { id, title: title || "Chat", msgs: [], last: 0, info: null, err: "", draft: "", files: [], busy: false }; chw.tabs.push(t); chatLoad(t, true); }
+      if (!t) { if (chw.tabs.length >= 5) chw.tabs.shift(); t = { id, title: title || "Chat", msgs: [], last: 0, info: null, err: "", draft: chatDrafts.get(id) || "", files: [], busy: false }; chw.tabs.push(t); chatLoad(t, true); }
       chw.cur = id; chw.min = false;
-      if (!chw.el) { chw.el = el("section", "erp-chat"); chw.el.setAttribute("role", "dialog"); chw.el.setAttribute("aria-label", "WhatsApp chats"); document.body.append(chw.el); chatDrop(); }
+      if (!chw.el) { chw.el = el("section", "erp-chat"); chw.el.setAttribute("role", "dialog"); chw.el.setAttribute("aria-label", "WhatsApp chats"); document.body.append(chw.el); chatDrop(); chatDrag(); }
       if (!chw.timer) chw.timer = setInterval(() => { if (!document.hidden) for (const x of chw.tabs) if (x.id === chw.cur || Date.now() % 20000 < 5000) chatLoad(x); }, 5000);
       chatDraw(); chatRead(t); setTimeout(() => chw.el && chatSize(), 400); // again once the Dock has closed and the page settled
     }
     function chatCloseTab(id) {
+      const gone = chw.tabs.find((x) => x.id === id); if (gone?.draft) chatDrafts.set(id, gone.draft); else chatDrafts.delete(id); // reopening brings an unsent reply back
       chw.tabs = chw.tabs.filter((x) => x.id !== id);
       if (!chw.tabs.length) { clearInterval(chw.timer); chw.timer = null; chw.el?.remove(); chw.el = null; chw.cur = null; return; }
       if (chw.cur === id) chw.cur = chw.tabs[chw.tabs.length - 1].id;
@@ -5643,6 +5644,40 @@
     }
     const chatRead = (t) => { if (t && !chw.min && t.id === chw.cur) api(`/api/wa/inbox/${t.id}/dibaca`, {}).then(() => { if (typeof jgWa === "function") jgWa(); }).catch(() => {}); };
     const windowOpen = (t) => { const e = Date.parse(t.info?.jendela_sampai_pada || ""); return e ? e > Date.now() : true; };
+    // ---- moving it: drag the window by its top bar (a tab too, once it has moved a few pixels); the spot is kept for
+    // next time, double-click the bar to put it back in the middle. Esc closes the chat on show (its unsent reply is kept). ----
+    const CH_POS = "erpDock.chatPos", chatDrafts = new Map();
+    function chatPlace() {
+      const e = chw.el; if (!e) return;
+      const p = ls.get(CH_POS, null);
+      if (!p || chw.min) { e.classList.remove("moved"); e.style.left = e.style.top = e.style.transform = ""; return; }
+      const r = e.getBoundingClientRect(), w = r.width || 760, h = r.height || 400;
+      const x = Math.min(Math.max(8 - w + 120, p.x), innerWidth - 120), y = Math.min(Math.max(8, p.y), innerHeight - 48); // a handle always stays on screen
+      e.classList.add("moved"); e.style.transform = "none"; e.style.left = `${Math.round(x)}px`; e.style.top = `${Math.round(y)}px`; void h;
+    }
+    function chatDrag() {
+      const e = chw.el; let start = null, moved = false;
+      e.addEventListener("pointerdown", (ev) => {
+        if (ev.button !== 0 || !ev.target.closest(".ch-head") || ev.target.closest(".ch-tools") || chw.min) return;
+        const r = e.getBoundingClientRect(); start = { x: ev.clientX, y: ev.clientY, left: r.left, top: r.top, id: ev.pointerId }; moved = false;
+      });
+      e.addEventListener("pointermove", (ev) => {
+        if (!start || ev.pointerId !== start.id) return;
+        const dx = ev.clientX - start.x, dy = ev.clientY - start.y;
+        if (!moved && Math.hypot(dx, dy) < 5) return;
+        if (!moved) { moved = true; e.classList.add("dragging-win"); try { e.setPointerCapture(ev.pointerId); } catch {} }
+        ls.set(CH_POS, { x: start.left + dx, y: start.top + dy }); chatPlace();
+      });
+      const end = () => { if (!start) return; start = null; e.classList.remove("dragging-win"); if (moved) setTimeout(() => { moved = false; }, 0); };
+      e.addEventListener("pointerup", end); e.addEventListener("pointercancel", end);
+      e.addEventListener("click", (ev) => { if (moved) { ev.stopPropagation(); ev.preventDefault(); } }, true); // a drag that began on a tab isn't a click
+      e.addEventListener("dblclick", (ev) => { if (ev.target.closest(".ch-head") && !ev.target.closest(".ch-tools")) { ls.set(CH_POS, null); chatPlace(); } });
+    }
+    addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape" || !chw.el || chw.min || ev.defaultPrevented || document.querySelector(".ch-lightbox")) return;
+      const a = document.activeElement; if (a && a !== document.body && !chw.el.contains(a)) return; // typing somewhere else on the page: not ours
+      ev.preventDefault(); ev.stopPropagation(); chatCloseTab(chw.cur);
+    }, true);
     // the window: centred, the width of the page's content (Papan Pengumuman) and never narrower than 760 px
     function chatSize() {
       const main = document.querySelector("main"), wide = (sel) => main && [...main.querySelectorAll(sel)].find((x) => x.getBoundingClientRect().width > 600);
@@ -5652,13 +5687,13 @@
     }
     function chatDraw() {
       if (!chw.el) return;
-      chw.el.classList.toggle("min", chw.min); chatSize();
+      chw.el.classList.toggle("min", chw.min); chatSize(); chatPlace();
       const head = el("header", "ch-head"); head.append(el("div", "ch-tabs"));
       const tools = el("div", "ch-tools"), t = chatTab();
       const erp = el("a"); erp.href = `/wa/inbox?c=${t?.id ?? ""}`; erp.title = "Open in Inbox WA"; erp.setAttribute("aria-label", "Open in Inbox WA"); erp.append(svg(IC.out));
       const fold = el("button"); fold.type = "button"; fold.title = chw.min ? "Open" : "Fold"; fold.setAttribute("aria-label", fold.title); fold.append(svg(IC.fold));
       fold.onclick = () => { chw.min = !chw.min; chatDraw(); if (!chw.min) chatRead(chatTab()); };
-      const x = el("button"); x.type = "button"; x.title = "Close this chat"; x.setAttribute("aria-label", "Close this chat"); x.append(svg(IC.x)); x.onclick = () => chatCloseTab(chw.cur);
+      const x = el("button"); x.type = "button"; x.title = "Close this chat (Esc)"; x.setAttribute("aria-label", "Close this chat"); x.append(svg(IC.x)); x.onclick = () => chatCloseTab(chw.cur);
       tools.append(erp, fold, x); head.append(tools);
       chw.el.replaceChildren(head, el("div", "ch-body"), el("footer", "ch-foot"), el("div", "ch-drop", "Drop to attach"));
       chatDrawTabs(); if (!chw.min) { chatDrawBody(); chatDrawFoot(); }
@@ -5782,12 +5817,14 @@
       chw.el.addEventListener("drop", (e) => { depth = 0; on(false); const fs = [...(e.dataTransfer?.files || [])]; if (!fs.length) return; e.preventDefault();
         if (chw.min) { chw.min = false; chatDraw(); } const t = chatTab(); if (t && windowOpen(t)) t.addFiles?.(fs); });
     }
-    addEventListener("resize", () => chw.el && chatSize());
+    addEventListener("resize", () => { if (chw.el) { chatSize(); chatPlace(); } });
     { const css = document.createElement("style"); css.id = "erp-chat"; css.textContent = `
       .erp-chat { --ch-bg: #0b0e10; --ch-raised: #12171a; --ch-line: #262a2c; --ch-text: #ecebe8; --ch-dim: #9a9b99; --ch-bone: #e9e1dc;
         position: fixed; z-index: 2147483001; left: 50%; top: 50%; transform: translate(-50%, -50%); height: min(780px, calc(100vh - 48px));
         display: flex; flex-direction: column; background: var(--ch-bg); color: var(--ch-text); border: 1px solid var(--ch-line); border-radius: 14px;
         box-shadow: 0 24px 64px -12px rgba(0,0,0,.6), 0 2px 8px rgba(0,0,0,.35); font: 14px/1.45 system-ui, sans-serif; overflow: hidden; }
+      .erp-chat.erp-chat.moved { animation: none !important; } .erp-chat .ch-head { cursor: grab; user-select: none; } .erp-chat.dragging-win, .erp-chat.dragging-win .ch-head, .erp-chat.dragging-win .ch-tab { cursor: grabbing; }
+      .erp-chat.dragging-win { box-shadow: 0 32px 80px -12px rgba(0,0,0,.7), 0 2px 8px rgba(0,0,0,.35); }
       .erp-chat.min { top: auto; bottom: 16px; transform: translateX(-50%); height: auto; }
       .erp-chat ::selection { background: rgba(233,225,220,.28); }
       .erp-chat svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
