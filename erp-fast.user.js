@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.55.0
+// @version      3.55.1
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -6130,6 +6130,20 @@
       box.append(el("p", null, "This browser has no customer list yet. Load it once (about 30 s) and customer search is instant from then on, kept up to date by itself."), b);
       return box;
     }
+    // One step back, the same for the back button and Esc: out of an editor, a card, a modem, a PON port or a router,
+    // then out of the tool to the Dock's home. false when already home (Esc then closes the Dock).
+    function dockBack() {
+      if (view.mode === "bulk") { if (bulk?.phase === "paying") return true; view.mode = null; }
+      else if (view.topoEdit) view.topoEdit = false;
+      else if (view.card) view.card = null;
+      else if (view.modem) view.modem = null;
+      else if (view.pon) { view.pon = null; if (view.from) { view.mode = view.from; view.from = null; } }
+      else if (view.nas) { view.nas = null; view.desa = null; }
+      else if (view.mode) { view.mode = null; view.inc = null; }
+      else if (view.q) { view.q = ""; view.sel = 0; const i = panel?.querySelector(".top input"); if (i) i.value = ""; }
+      else return false;
+      drawBody(); panel?.querySelector(".top input")?.focus(); return true;
+    }
     let bodySig = null; // the view the rows last came in for: the same view again redraws without motion
     function drawBody() {
       topBox();
@@ -6158,6 +6172,9 @@
       else if (view.mode === "history") parts.push(...historyView());
       else if (!view.q.trim()) parts.push(...homeView());
       else parts.push(...resultsView(view.q));
+      // every view away from home has a way back: its own (← Back, ← All routers…) or this one, at the top
+      if ((view.mode || view.card || view.modem) && !parts.some((p) => p?.matches?.(".back") || p?.querySelector?.(":scope > .back, :scope > .card > .back"))) {
+        const back = el("button", "back", "← Back"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => dockBack(); parts.unshift(back); }
       body.replaceChildren(...parts);
       items = [...body.querySelectorAll(".item, .tile")];
       items.forEach((x, i) => x.setAttribute("aria-selected", String(i === view.sel)));
@@ -7234,9 +7251,8 @@
         panel.querySelector("input")?.focus(); return; // the key then lands in the box
       }
       if (e.key === "Escape" && view.mode === "tickets" && !view.card && ntState.q) { e.preventDefault(); ntState.q = ""; drawBody(); return; } // first Esc: clear the filter
-      // Esc in Riwayat gangguan, Jam jaga or Tiket NOC goes back to the Dock's home (closing would reopen right there)
-      if (e.key === "Escape" && /^(history|jaga|tickets)$/.test(view.mode || "") && !view.card) { e.preventDefault(); view.mode = null; drawBody(); panel.querySelector("input")?.focus(); return; }
-      if (e.key === "Escape") { e.preventDefault(); if (view.mode === "bulk" && bulk?.phase !== "paying") { view.mode = null; drawBody(); panel.querySelector("input")?.focus(); } else if (view.modem && !view.card) { view.modem = null; drawBody(); panel.querySelector("input")?.focus(); } else if ((view.mode === "signal" || view.mode === "pon" || view.mode === "health" || view.mode === "map" || view.mode === "incident" || view.mode === "journal") && !view.card) { if (view.pon) { view.pon = null; if (view.from) { view.mode = view.from; view.from = null; } } else view.mode = null; drawBody(); panel.querySelector("input")?.focus(); } else if (view.mode === "radar" && !view.card) { if (view.nas) view.nas = null; else view.mode = null; drawBody(); panel.querySelector("input")?.focus(); } else if (view.card) { view.card = null; drawBody(); panel.querySelector("input")?.focus(); } else { close(); fab?.focus(); } }
+      // Esc: one step back (dockBack), and closes the Dock only from its home
+      if (e.key === "Escape") { e.preventDefault(); if (!dockBack()) { close(); fab?.focus(); } }
       else if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? "") && document.activeElement !== panel.querySelector(".top input")) return; // a form field in the Dock keeps its keys
       else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && items.length) { e.preventDefault(); view.sel = (view.sel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
         items.forEach((x, i) => x.setAttribute("aria-selected", String(i === view.sel))); items[view.sel].scrollIntoView({ block: "nearest" }); }

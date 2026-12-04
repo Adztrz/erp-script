@@ -144,6 +144,20 @@
       box.append(el("p", null, "This browser has no customer list yet. Load it once (about 30 s) and customer search is instant from then on, kept up to date by itself."), b);
       return box;
     }
+    // One step back, the same for the back button and Esc: out of an editor, a card, a modem, a PON port or a router,
+    // then out of the tool to the Dock's home. false when already home (Esc then closes the Dock).
+    function dockBack() {
+      if (view.mode === "bulk") { if (bulk?.phase === "paying") return true; view.mode = null; }
+      else if (view.topoEdit) view.topoEdit = false;
+      else if (view.card) view.card = null;
+      else if (view.modem) view.modem = null;
+      else if (view.pon) { view.pon = null; if (view.from) { view.mode = view.from; view.from = null; } }
+      else if (view.nas) { view.nas = null; view.desa = null; }
+      else if (view.mode) { view.mode = null; view.inc = null; }
+      else if (view.q) { view.q = ""; view.sel = 0; const i = panel?.querySelector(".top input"); if (i) i.value = ""; }
+      else return false;
+      drawBody(); panel?.querySelector(".top input")?.focus(); return true;
+    }
     let bodySig = null; // the view the rows last came in for: the same view again redraws without motion
     function drawBody() {
       topBox();
@@ -172,6 +186,9 @@
       else if (view.mode === "history") parts.push(...historyView());
       else if (!view.q.trim()) parts.push(...homeView());
       else parts.push(...resultsView(view.q));
+      // every view away from home has a way back: its own (← Back, ← All routers…) or this one, at the top
+      if ((view.mode || view.card || view.modem) && !parts.some((p) => p?.matches?.(".back") || p?.querySelector?.(":scope > .back, :scope > .card > .back"))) {
+        const back = el("button", "back", "← Back"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => dockBack(); parts.unshift(back); }
       body.replaceChildren(...parts);
       items = [...body.querySelectorAll(".item, .tile")];
       items.forEach((x, i) => x.setAttribute("aria-selected", String(i === view.sel)));
