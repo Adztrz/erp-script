@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.51.0
+// @version      3.51.1
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -1934,6 +1934,7 @@
       .erp-dock .item[aria-selected="true"], .erp-dock .item:hover { background: var(--raised); }
       .erp-dock .item .t { color: var(--paper); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .erp-dock .item .r { font: 12px "JetBrains Mono", ui-monospace, monospace; color: var(--muted); }
+      .erp-dock .item .r.late { color: #ff6a5c; } .erp-dock .note.nt-split { margin: 14px 12px 6px; padding-top: 10px; border-top: 1px solid var(--hair); } /* past the SLA: the lighter red, readable as small text on the dark panel; the split: the backlog the KPI ignores */
       .erp-dock .item .s { grid-column: 2 / 4; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .erp-dock .item svg { width: 16px; height: 16px; color: var(--muted); }
       .erp-dock .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); justify-self: center; }
@@ -4669,12 +4670,17 @@
     // detail window on the Tiket page (opened with its own link, ?cari=…&rekam=…), so the SPK, the team routing and the
     // team leader's notice happen exactly as they do there. Each asks for a second click first.
     const NT_GO = "erpDock.ntGo", NT_ACTIVE = /^(Terbuka|Sedang Diproses)$/;
+    const NT_KPI = new Date(2026, 11, 1).getTime(); // tickets in from 1 Dec 2026 are the ones the KPI scores (Skor NOC / Kinerja Tiket)
     let ntData = null, ntLoading = null; // { at, list, err }
     const ntState = { tab: "aktif", q: "", open: null, arms: {}, msg: null, run: null, sum: {}, done: {} };
     const tsMs = (v) => (v?.seconds ? v.seconds * 1000 : typeof v === "string" ? Date.parse(v) || 0 : typeof v === "number" ? v : 0);
     // the page's rule: hours past SLA since the last update, or null when within it (or closed)
     const ntSla = (t) => { const h = (Date.now() - (t.up || t.cr)) / 3600000;
       return t.status === "Terbuka" && h > 24 ? Math.floor(h) : t.status === "Sedang Diproses" && h > 48 ? Math.floor(h) : null; };
+    // hours left before an open ticket goes past the SLA (negative: how long past it); null for a closed one
+    const ntDue = (t) => !NT_ACTIVE.test(t.status) ? null : (t.status === "Terbuka" ? 24 : 48) - (Date.now() - (t.up || t.cr)) / 3600000;
+    const ntDueText = (d) => { const h = Math.abs(d), v = h < 1 ? `${Math.max(1, Math.round(h * 60))} mnt` : h < 48 ? `${Math.floor(h)} j` : `${Math.floor(h / 24)} hari`;
+      return d < 0 ? `lewat ${v}` : `sisa ${v}`; };
     function ntLoad(force) {
       if (!force && ntData && Date.now() - ntData.at < 55000) return Promise.resolve(ntData);
       // the newest 500 (for Terselesaikan / Semua) and every open one however old (where= twice is an AND)
@@ -4724,10 +4730,15 @@
       const needle = fold(ntState.q.trim());
       let list = ntState.tab === "aktif" ? active : ntState.tab === "lewat" ? late : ntState.tab === "selesai" ? all.filter((t) => t.status === "Terselesaikan") : all;
       if (needle) list = list.filter((t) => fold(`${t.ticketId} ${t.customerName} ${t.issue} ${t.category}`).includes(needle));
-      list = [...list].sort((a, b) => b.cr - a.cr); // newest first
+      // open tickets by the SLA: the ones the KPI counts (in from 1 Dec 2026) first, the furthest past the SLA first, then the
+      // closest to it; the older backlog below them in the same order; closed ones newest first
+      const bySla = ntState.tab === "aktif" || ntState.tab === "lewat", old = (t) => (t.cr < NT_KPI ? 1 : 0);
+      list = bySla ? [...list].sort((a, b) => old(a) - old(b) || (ntDue(a) ?? 1e9) - (ntDue(b) ?? 1e9)) : [...list].sort((a, b) => b.cr - a.cr);
       if (!list.length) out.push(el("p", "note", needle ? "No ticket matches." : ntState.tab === "aktif" ? "Tim NOC has no open tickets." : "Nothing here."));
       out.push(el("p", "note", `Every open ticket of Tim NOC, and the newest 500 of the rest · read ${ntAge(ntData.at)} ago`));
-      list.slice(0, 80).forEach((t, i) => { const w = ntItem(t, i); if (calm) w.classList.remove("rise"); out.push(w); });
+      list.slice(0, 80).forEach((t, i, a) => {
+        if (bySla && old(t) && (i === 0 || !old(a[i - 1]))) out.push(el("p", "note nt-split", `Sebelum 1 Des, tidak dinilai KPI · ${list.filter(old).length}`));
+        const w = ntItem(t, i); if (calm) w.classList.remove("rise"); out.push(w); });
       if (list.length > 80) out.push(el("p", "note", `${list.length - 80} more: narrow it with the search.`));
       return out;
     }
@@ -4755,9 +4766,12 @@
       const wrap = el("div", "near rise"); wrap.style.setProperty("--i", String(Math.min(i, 8))); wrap.style.padding = "0";
       const sla = ntSla(t), open = ntState.open === t.id, back = NT_ACTIVE.test(t.status) ? ntBack(t) : null;
       const b = el("button", "item"); b.type = "button"; b.setAttribute("aria-expanded", String(open));
-      b.append(el("span", `dot ${back || !NT_ACTIVE.test(t.status) ? "ok" : sla !== null ? "down" : "drop"}`), el("span", "t", t.customerName || t.ticketId),
-        el("span", "r", `${t.ticketId} · ${ntAge(t.cr)}`),
-        el("span", "s", `${back ? `Online lagi sejak ${ntWhen(back.start)} · ` : ""}${sla !== null ? `Lewat SLA · ${sla} j tanpa update · ` : ""}${t.status} · ${t.category || "—"} · ${t.priority || "—"} · ${String(t.issue || "").split("\n")[0].slice(0, 90)}`));
+      const due = ntDue(t), problem = String(t.issue || "").split("\n")[0].trim().slice(0, 120) || t.category || "—";
+      const name = el("span", "t", t.customerName || t.ticketId); name.title = t.customerName || t.ticketId;
+      const right = el("span", `r${due !== null && due < 0 ? " late" : ""}`, due !== null ? ntDueText(due) : `${t.status === "Terselesaikan" ? "selesai" : t.status} · ${ntAge(t.cr)}`);
+      right.title = due !== null ? `${t.status}, update terakhir ${ntAge(t.up || t.cr)} lalu (batas ${t.status === "Terbuka" ? 24 : 48} jam)` : `${t.ticketId}, dibuat ${ntAge(t.cr)} lalu`;
+      const sub = el("span", "s", `${back ? `Online lagi sejak ${ntWhen(back.start)} · ` : ""}${problem} · ${t.status}${t.priority ? ` · ${t.priority}` : ""}`); sub.title = String(t.issue || "");
+      b.append(el("span", `dot ${back || !NT_ACTIVE.test(t.status) ? "ok" : sla !== null ? "down" : "drop"}`), name, right, sub);
       b.onclick = () => { ntState.open = open ? null : t.id; drawBody(); }; wrap.append(b);
       if (!open) return wrap;
       const body = el("div"); body.style.padding = "0 12px 12px";

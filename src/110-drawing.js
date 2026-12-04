@@ -57,6 +57,7 @@
       .erp-dock .item[aria-selected="true"], .erp-dock .item:hover { background: var(--raised); }
       .erp-dock .item .t { color: var(--paper); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .erp-dock .item .r { font: 12px "JetBrains Mono", ui-monospace, monospace; color: var(--muted); }
+      .erp-dock .item .r.late { color: #ff6a5c; } .erp-dock .note.nt-split { margin: 14px 12px 6px; padding-top: 10px; border-top: 1px solid var(--hair); } /* past the SLA: the lighter red, readable as small text on the dark panel; the split: the backlog the KPI ignores */
       .erp-dock .item .s { grid-column: 2 / 4; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .erp-dock .item svg { width: 16px; height: 16px; color: var(--muted); }
       .erp-dock .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); justify-self: center; }
