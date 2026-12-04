@@ -14,8 +14,8 @@
   // Faust's Night Ledger: a ledger card floating on the page (the Float shadow, 8px corners), a bone tag-with-dot label,
   // 8px segment buttons with the active one in raised graphite, transit-blue focus, the soft Column curve on entry.
   const css = `
-    #erp-fast { --canvas: #07090b; --card: #090b0c; --raised: #1a1d1e; --edge: #363738; --hair: #262727; --bone: #e9e1dc;
-      --paper: #efefed; --body: #b3b0af; --muted: #8a8b8a; --blue: #3e7edf;
+    #erp-fast, #erp-review-hud { ${TOKENS} }
+    #erp-fast {
       position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; display: flex; align-items: center; gap: 12px;
       padding: 6px 6px 6px 14px; border-radius: 8px; background: var(--card); color: var(--body);
       font: 400 14px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-feature-settings: "cv11", "tnum";
@@ -30,8 +30,7 @@
     #erp-fast select { height: 30px; max-width: 210px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--canvas); color: var(--paper);
       box-shadow: inset 0 0 0 1px var(--edge); font: inherit; font-size: 13px; cursor: pointer; }
     #erp-fast select:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-    #erp-bulk-spk { --canvas: #07090b; --card: #090b0c; --raised: #1a1d1e; --edge: #363738; --hair: #262727; --bone: #e9e1dc;
-      --paper: #efefed; --body: #b3b0af; --muted: #8a8b8a; --blue: #3e7edf; --green: #55bc82; --red: #ff6a5c;
+    #erp-bulk-spk { ${TOKENS}
       position: fixed; right: 16px; bottom: 70px; z-index: 2147483000; width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 110px);
       display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 8px; background: var(--card); color: var(--body); overflow: auto;
       font: 400 14px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-feature-settings: "cv11", "tnum";
@@ -63,7 +62,7 @@
     #erp-bulk-spk .mr select[aria-label="Type"] { grid-column: 1 / -1; } #erp-bulk-spk .mr select, #erp-bulk-spk .mr input { background: var(--raised); }
     #erp-bulk-spk .mr input.tf, #erp-bulk-spk .rt input.tf { text-align: left; } #erp-bulk-spk .rt input.tf { grid-column: 2; font-size: 13px; color: var(--paper); margin-top: 4px; height: 28px; padding: 0 8px; }
     #erp-bulk-spk .mr input { height: 32px; padding: 0 8px; text-align: right; font-variant-numeric: tabular-nums; }
-    #erp-bulk-spk .mr .s { grid-column: 1 / -1; font-size: 12px; color: var(--muted); } #erp-bulk-spk .mr .bad { color: var(--red); }
+    #erp-bulk-spk .mr .s { grid-column: 1 / -1; font-size: 12px; color: var(--muted); } #erp-bulk-spk .mr .bad { color: var(--red-ink); }
     #erp-bulk-spk button.add { justify-self: start; }
     #erp-bulk-spk .note { margin: 0; padding: 8px 10px; border-radius: 6px; font-size: 13px; color: var(--paper); box-shadow: inset 0 0 0 1px rgba(224,178,82,.4); background: rgba(224,178,82,.07); }
     #erp-bulk-spk .list { display: grid; gap: 2px; }
@@ -72,7 +71,7 @@
     #erp-bulk-spk .rt .t { color: var(--paper); font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
     #erp-bulk-spk .rt .s { grid-column: 2; font-size: 12px; color: var(--muted); }
     #erp-bulk-spk .rt select.s { margin-top: 4px; height: 28px; color: var(--paper); }
-    #erp-bulk-spk .rt.ok .n, #erp-bulk-spk .rt.form .n { color: var(--green); } #erp-bulk-spk .rt.err .n, #erp-bulk-spk .rt.err .s { color: var(--red); }
+    #erp-bulk-spk .rt.ok .n, #erp-bulk-spk .rt.form .n { color: var(--green); } #erp-bulk-spk .rt.err .n, #erp-bulk-spk .rt.err .s { color: var(--red-ink); }
     #erp-bulk-spk .ft { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     #erp-bulk-spk .steps { flex-basis: 100%; margin: 0; padding-left: 18px; font-size: 13px; color: var(--body); }
     #erp-bulk-spk .steps li + li { margin-top: 4px; }
@@ -86,14 +85,14 @@
     #erp-bulk-spk .lnk { color: var(--paper); font-size: 13px; }
     @media (prefers-reduced-motion: reduce) { #erp-bulk-spk { animation: none; } }
     #erp-review-hud { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 2147483001; pointer-events: none;
-      width: max-content; max-width: calc(100vw - 32px); padding: 8px 14px; border-radius: 8px; background: #090b0c; color: #b3b0af;
+      width: max-content; max-width: calc(100vw - 32px); padding: 8px 14px; border-radius: 8px; background: var(--card); color: var(--body);
       font: 400 13px/1.5 Inter, ui-sans-serif, system-ui, sans-serif; font-feature-settings: "cv11", "tnum"; -webkit-font-smoothing: antialiased;
-      box-shadow: inset 0 0 0 1px #363738, 0 12px 10px rgba(0,0,0,.25), 0 2px 2px rgba(0,0,0,.2); }
+      box-shadow: inset 0 0 0 1px var(--edge), 0 12px 10px rgba(0,0,0,.25), 0 2px 2px rgba(0,0,0,.2); }
     #erp-review .pick { max-height: 300px; overflow: auto; overscroll-behavior: contain; }
     #erp-review .pick .rt { grid-template-columns: 20px 1fr; cursor: pointer; } #erp-review .pick input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: #e9e1dc; }
-    #erp-review-hud b { color: #efefed; font-weight: 500; } #erp-review-hud .k { color: #8a8b8a; font-size: 12px; }
-    #erp-review-hud kbd { display: inline-block; min-width: 16px; padding: 0 4px; border-radius: 4px; background: #1a1d1e; color: #efefed; font: 12px/18px "JetBrains Mono", ui-monospace, monospace; text-align: center; }
-    #erp-review-hud .m { color: #e0b252; } #erp-review-hud .m:empty { display: none; }
+    #erp-review-hud b { color: var(--paper); font-weight: 500; } #erp-review-hud .k { color: var(--muted); font-size: 12px; }
+    #erp-review-hud kbd { display: inline-block; min-width: 16px; padding: 0 4px; border-radius: 4px; background: var(--raised); color: var(--paper); font: 12px/18px "JetBrains Mono", ui-monospace, monospace; text-align: center; }
+    #erp-review-hud .m { color: var(--amber); } #erp-review-hud .m:empty { display: none; }
     #erp-fast .of { padding-right: 8px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
     #erp-fast .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 8px; background: var(--canvas); box-shadow: inset 0 0 0 1px var(--hair); }
     #erp-fast button { height: 30px; min-width: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--muted);

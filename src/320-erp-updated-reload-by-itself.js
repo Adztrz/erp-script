@@ -27,8 +27,8 @@
     document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
     setInterval(() => { mark(); if (staleSince && safe()) location.reload(); }, 15e3);
     const css = el("style"); css.textContent = `
-      .erp-dock-fab.stale::before { content: ""; position: absolute; bottom: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: #e9e1dc;
-        box-shadow: 0 0 0 2px #090b0c; animation: erp-stale 2.4s ease-in-out infinite; }
+      .erp-dock-fab.stale::before { content: ""; position: absolute; bottom: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--bone);
+        box-shadow: 0 0 0 2px var(--card); animation: erp-stale 2.4s ease-in-out infinite; }
       @keyframes erp-stale { 50% { opacity: .35; } }
       @media (prefers-reduced-motion: reduce) { .erp-dock-fab.stale::before { animation: none; } }`;
     (document.head || document.documentElement).append(css);

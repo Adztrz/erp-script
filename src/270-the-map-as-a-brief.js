@@ -6,9 +6,9 @@
     // A customer's condition: the customer list says online or not; the OLT's modem list says why it's down (LOS is a
     // cut or bent fibre, dying gasp is the power) and how strong the signal is (critical below −28 dBm, the ERP's line).
     // isolir red, offline white, online green; for an offline modem the colour here is its ring (why it's down)
-    const KIND = { los: ["Putus (LOS)", "#f12614"], pwr: ["Mati listrik", "#8a8b8a"], off: ["Offline", "#efefed"], weak: ["Redaman tinggi", "#e0b252"], iso: ["Isolir", "#f12614"], on: ["Online", "#55bc82"] };
+    const KIND = { los: ["Putus (LOS)", INK.red], pwr: ["Mati listrik", INK.muted], off: ["Offline", INK.paper], weak: ["Redaman tinggi", INK.amber], iso: ["Isolir", INK.red], on: ["Online", INK.green] };
     const RANK = { on: 0, iso: 1, weak: 2, off: 3, pwr: 3, los: 4 }, DOWN = new Set(["los", "pwr", "off"]);
-    const LEVEL = { high: ["BERAT", "#f12614"], mid: ["SEDANG", "#e0b252"], low: ["RINGAN", "#a3a4a3"], ok: ["NORMAL", "#55bc82"] };
+    const LEVEL = { high: ["BERAT", INK.red], mid: ["SEDANG", INK.amber], low: ["RINGAN", "#a3a4a3"], ok: ["NORMAL", INK.green] };
     function health(c, on = !!c.online) {
       if (c.isolir) return "iso";
       const o = modemOf(c).ont;
@@ -20,9 +20,9 @@
     // and dark-edged; a dashed amber ring when it keeps reconnecting
     function paintDot(g, x, y, kind, r = 6, unst = false) {
       g.beginPath(); g.arc(x, y, r, 0, 7);
-      if (DOWN.has(kind)) { g.fillStyle = "#efefed"; g.fill(); g.lineWidth = kind === "los" ? 2.5 : 2; g.strokeStyle = kind === "off" ? "rgba(7,9,11,.9)" : KIND[kind][1]; if (kind === "pwr") g.setLineDash([2, 2]); g.stroke(); g.setLineDash([]); }
+      if (DOWN.has(kind)) { g.fillStyle = INK.paper; g.fill(); g.lineWidth = kind === "los" ? 2.5 : 2; g.strokeStyle = kind === "off" ? "rgba(7,9,11,.9)" : KIND[kind][1]; if (kind === "pwr") g.setLineDash([2, 2]); g.stroke(); g.setLineDash([]); }
       else { g.fillStyle = KIND[kind][1]; g.fill(); g.lineWidth = kind === "on" ? (r < 4 ? 1 : 1.5) : 2; g.strokeStyle = kind === "on" ? "rgba(7,9,11,.85)" : "rgba(255,255,255,.9)"; g.stroke(); }
-      if (unst) { g.beginPath(); g.arc(x, y, r + 3.5, 0, 7); g.setLineDash([3, 2]); g.lineWidth = 2; g.strokeStyle = "#e0b252"; g.stroke(); g.setLineDash([]); }
+      if (unst) { g.beginPath(); g.arc(x, y, r + 3.5, 0, 7); g.setLineDash([3, 2]); g.lineWidth = 2; g.strokeStyle = INK.amber; g.stroke(); g.setLineDash([]); }
     }
     const shortName = (c) => String(c.nama || c.username || "").trim().split(/\s+/).slice(0, 2).join(" ");
     // From the drop log and the modem's own TR-069 report: when an offline customer went down (0 = unknown), and whether
@@ -121,7 +121,7 @@
       const ro = upList.find((a) => a.type === "ROUTER" && ((olt.parentId && a.id === olt.parentId) || (olt.parentCode && a.code === olt.parentCode)));
       return { olt, ro: ro || null };
     }
-    const WAY = { ok: ["lancar", "#55bc82"], warn: ["padat", "#e0b252"], net: ["putus", "#f12614"], off: ["belum terbaca", "#8a8b8a"], unk: ["dibaca…", "#8a8b8a"] };
+    const WAY = { ok: ["lancar", INK.green], warn: ["padat", INK.amber], net: ["putus", INK.red], off: ["belum terbaca", INK.muted], unk: ["dibaca…", INK.muted] };
     // the modem list and the asset list arrive after the first drawing: draw once more when they're in
     function waitForBrief(box) {
       if (!netList && !box.netWait) { box.netWait = true; netAssets().then(() => box.isConnected && box.redraw?.()); }
@@ -303,42 +303,42 @@
       for (const [[x1, y1], [x2, y2], cls = "dn"] of s.links) { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.lineWidth = 1; g.setLineDash(/known/.test(cls) ? [] : [3, 3]); g.strokeStyle = /dn/.test(cls) ? "rgba(239,239,237,.75)" : "rgba(239,239,237,.4)"; g.stroke(); } g.setLineDash([]);
       if (s.way) { const col = WAY[s.way.v][1]; g.beginPath(); s.way.nodes.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.lineWidth = 2.5; g.strokeStyle = col; g.setLineDash([8, 5]); g.stroke(); g.setLineDash([]);
         font(600, 10); for (const t of s.way.tags) { const text = `${/^(OLT|RO)\b/i.test(t.text) ? "" : t.kind === "olt" ? "OLT " : "Router "}${t.text}`, tw = g.measureText(text).width + 10; pill(t.at[0] - tw / 2, t.at[1] - 20, tw, 15, 3, "rgba(9,11,12,.92)"); g.fillStyle = col; g.fillText(text, t.at[0] - tw / 2 + 5, t.at[1] - 9); } }
-      for (const a of s.assets) { g.fillStyle = "#3e7edf"; g.strokeStyle = "#07090b"; g.lineWidth = 1.5; g.fillRect(a.xy[0] - 4, a.xy[1] - 4, 8, 8); g.strokeRect(a.xy[0] - 4, a.xy[1] - 4, 8, 8);
+      for (const a of s.assets) { g.fillStyle = INK.blue; g.strokeStyle = INK.canvas; g.lineWidth = 1.5; g.fillRect(a.xy[0] - 4, a.xy[1] - 4, 8, 8); g.strokeRect(a.xy[0] - 4, a.xy[1] - 4, 8, 8);
         if (s.shown && a.code !== s.fault?.code) { font(500, 10); g.fillStyle = "rgba(170,200,255,.95)"; g.fillText(a.code, a.xy[0] + 7, a.xy[1] + 3); } }
-      if (s.faultXY) { const [x, y] = s.faultXY; g.beginPath(); g.arc(x, y, 16, 0, 7); g.setLineDash([4, 3]); g.lineWidth = 2.5; g.strokeStyle = "#f12614"; g.stroke(); g.setLineDash([]);
-        font(600, 11); const t = `Cek di sini · ${s.fault.code}`, tw = g.measureText(t).width + 12; pill(x - tw / 2, y + 20, tw, 18, 4, "#f12614"); g.fillStyle = "#fff"; g.fillText(t, x - tw / 2 + 6, y + 33); }
-      const unst = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.setLineDash([3, 2]); g.lineWidth = 2; g.strokeStyle = "#e0b252"; g.stroke(); g.setLineDash([]); };
+      if (s.faultXY) { const [x, y] = s.faultXY; g.beginPath(); g.arc(x, y, 16, 0, 7); g.setLineDash([4, 3]); g.lineWidth = 2.5; g.strokeStyle = INK.red; g.stroke(); g.setLineDash([]);
+        font(600, 11); const t = `Cek di sini · ${s.fault.code}`, tw = g.measureText(t).width + 12; pill(x - tw / 2, y + 20, tw, 18, 4, INK.red); g.fillStyle = "#fff"; g.fillText(t, x - tw / 2 + 6, y + 33); }
+      const unst = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.setLineDash([3, 2]); g.lineWidth = 2; g.strokeStyle = INK.amber; g.stroke(); g.setLineDash([]); };
       for (const z of s.dots) if (!z.me) { if (z.k === "on" && z.sg === "none") g.globalAlpha = .45; dot(z.xy[0], z.xy[1], z.k, RANK[z.k] > 1 ? 6.5 : 5); g.globalAlpha = 1; if (z.u) unst(z.xy[0], z.xy[1], 9.5);
-        if (z.k === "on" && z.sg === "warn") { g.beginPath(); g.arc(z.xy[0], z.xy[1], 7, 0, 7); g.lineWidth = 2; g.strokeStyle = "#e0b252"; g.stroke(); }
+        if (z.k === "on" && z.sg === "warn") { g.beginPath(); g.arc(z.xy[0], z.xy[1], 7, 0, 7); g.lineWidth = 2; g.strokeStyle = INK.amber; g.stroke(); }
         if (z.t && Date.now() - z.t < FRESH) { g.beginPath(); g.arc(z.xy[0], z.xy[1], 11, 0, 7); g.lineWidth = 1.5; g.strokeStyle = "rgba(239,239,237,.7)"; g.stroke(); } }
-      for (const b of s.badges) { font(700, 10); pill(b.x, b.y, b.w, 16, 3, b.bad ? "#f12614" : "rgba(9,11,12,.92)"); g.fillStyle = b.bad ? "#fff" : b.calm ? "#8a8b8a" : "#efefed"; g.fillText(b.text, b.x + 5, b.y + 12); }
-      if (s.me) { const [x, y, name] = s.me; g.beginPath(); g.arc(x, y, 8, 0, 7); g.fillStyle = "#e9e1dc"; g.fill(); g.lineWidth = 3; g.strokeStyle = "#07090b"; g.stroke();
-        font(600, 12); const tw = g.measureText(name).width + 12; pill(x - tw / 2, y + 12, tw, 20, 4, "rgba(233,225,220,.95)"); g.fillStyle = "#07090b"; g.fillText(name, x - tw / 2 + 6, y + 26); }
-      for (const [x, y, R, t] of s.rings) { font(500, 10); const tw = g.measureText(t).width + 8; pill(x - tw / 2, y - R - 8, tw, 16, 3, "rgba(9,11,12,.85)"); g.fillStyle = "#e9e1dc"; g.fillText(t, x - tw / 2 + 4, y - R + 4); }
-      for (const l of s.labels) { font(500, 11); pill(l.x, l.y, l.w, 18, 4, "rgba(9,11,12,.9)"); g.fillStyle = KIND[l.k][1]; g.fillRect(l.x, l.y + 3, 2.5, 12); g.fillStyle = "#efefed"; g.fillText(l.text, l.x + 7, l.y + 13); }
+      for (const b of s.badges) { font(700, 10); pill(b.x, b.y, b.w, 16, 3, b.bad ? INK.red : "rgba(9,11,12,.92)"); g.fillStyle = b.bad ? "#fff" : b.calm ? INK.muted : INK.paper; g.fillText(b.text, b.x + 5, b.y + 12); }
+      if (s.me) { const [x, y, name] = s.me; g.beginPath(); g.arc(x, y, 8, 0, 7); g.fillStyle = INK.bone; g.fill(); g.lineWidth = 3; g.strokeStyle = INK.canvas; g.stroke();
+        font(600, 12); const tw = g.measureText(name).width + 12; pill(x - tw / 2, y + 12, tw, 20, 4, "rgba(233,225,220,.95)"); g.fillStyle = INK.canvas; g.fillText(name, x - tw / 2 + 6, y + 26); }
+      for (const [x, y, R, t] of s.rings) { font(500, 10); const tw = g.measureText(t).width + 8; pill(x - tw / 2, y - R - 8, tw, 16, 3, "rgba(9,11,12,.85)"); g.fillStyle = INK.bone; g.fillText(t, x - tw / 2 + 4, y - R + 4); }
+      for (const l of s.labels) { font(500, 11); pill(l.x, l.y, l.w, 18, 4, "rgba(9,11,12,.9)"); g.fillStyle = KIND[l.k][1]; g.fillRect(l.x, l.y + 3, 2.5, 12); g.fillStyle = INK.paper; g.fillText(l.text, l.x + 7, l.y + 13); }
       // strip
       pill(8, 8, w - 16, s.fault || s.way ? 62 : 46, 6, "rgba(9,11,12,.92)");
-      const lv = LEVEL[s.sev.lv]; font(700, 11); const bw = g.measureText(lv[0]).width + 12; pill(16, 15, bw, 18, 3, lv[1]); g.fillStyle = s.sev.lv === "high" ? "#fff" : "#07090b"; g.fillText(lv[0], 22, 28);
-      font(600, 13); g.fillStyle = "#efefed"; g.fillText(s.title, 16 + bw + 8, 28, w - bw - 48);
-      font(400, 11); g.fillStyle = "#b3b0af"; g.fillText(s.sub, 16, 46, w - 32);
+      const lv = LEVEL[s.sev.lv]; font(700, 11); const bw = g.measureText(lv[0]).width + 12; pill(16, 15, bw, 18, 3, lv[1]); g.fillStyle = s.sev.lv === "high" ? "#fff" : INK.canvas; g.fillText(lv[0], 22, 28);
+      font(600, 13); g.fillStyle = INK.paper; g.fillText(s.title, 16 + bw + 8, 28, w - bw - 48);
+      font(400, 11); g.fillStyle = INK.body; g.fillText(s.sub, 16, 46, w - 32);
       if (s.fault) { font(500, 11); g.fillStyle = "#ff8a7a"; g.fillText(`Cek di sini: ${s.fault.code} (rata-rata ${s.fault.avg} m dari yang mati)`, 16, 62, w - 32); }
       else if (s.way) { font(500, 11); g.fillStyle = WAY[s.way.v][1]; g.fillText(s.way.say, 16, 62, w - 32); }
       // legend and scale
       font(500, 11); const items = [], lines = [[]]; let x = 0;
       for (const [k, l] of s.legend) { const iw = g.measureText(l).width + 13; if (x && x + iw > w - 40) { lines.push([]); x = 0; } lines.at(-1).push([k, l, x]); x += iw + 10; }
       const fh = 30 + lines.length * 16; pill(8, h - fh - 6, w - 16, fh, 6, "rgba(9,11,12,.88)");
-      const sy = h - fh + 12; g.fillStyle = "#e9e1dc"; g.fillRect(16, sy, s.scale.px, 1.5); g.fillRect(16, sy - 5, 1.5, 6); g.fillRect(16 + s.scale.px - 1.5, sy - 5, 1.5, 6); g.fillText(s.scale.label, 22 + s.scale.px, sy + 4);
+      const sy = h - fh + 12; g.fillStyle = INK.bone; g.fillRect(16, sy, s.scale.px, 1.5); g.fillRect(16, sy - 5, 1.5, 6); g.fillRect(16 + s.scale.px - 1.5, sy - 5, 1.5, 6); g.fillText(s.scale.label, 22 + s.scale.px, sy + 4);
       // north arrow at the scale's right end (U = utara)
       const nx = w - 24; g.beginPath(); g.moveTo(nx, sy - 12); g.lineTo(nx - 5, sy - 4); g.lineTo(nx + 5, sy - 4); g.closePath(); g.fill();
       font(700, 10); g.textAlign = "center"; g.fillText("U", nx, sy + 7); g.textAlign = "start"; font(500, 11);
       lines.forEach((row, i) => { const ly = sy + 22 + i * 16; for (const [k, l, lx] of row) { const x0 = 16 + lx;
-        if (k === "box") { g.fillStyle = "#3e7edf"; g.fillRect(x0, ly - 8, 8, 8); }
-        else if (k === "fault") { g.beginPath(); g.arc(x0 + 4, ly - 4, 5, 0, 7); g.setLineDash([2, 2]); g.lineWidth = 1.5; g.strokeStyle = "#f12614"; g.stroke(); g.setLineDash([]); }
+        if (k === "box") { g.fillStyle = INK.blue; g.fillRect(x0, ly - 8, 8, 8); }
+        else if (k === "fault") { g.beginPath(); g.arc(x0 + 4, ly - 4, 5, 0, 7); g.setLineDash([2, 2]); g.lineWidth = 1.5; g.strokeStyle = INK.red; g.stroke(); g.setLineDash([]); }
         else if (k === "link") { g.fillStyle = "rgba(239,239,237,.6)"; g.fillRect(x0 - 1, ly - 4.5, 10, 1); }
         else if (k === "unst") { dot(x0 + 4, ly - 4, "on", 3); unst(x0 + 4, ly - 4, 5.5); }
         else if (k === "fresh") { dot(x0 + 4, ly - 4, "off", 3); g.beginPath(); g.arc(x0 + 4, ly - 4, 5.5, 0, 7); g.lineWidth = 1; g.strokeStyle = "rgba(239,239,237,.7)"; g.stroke(); }
         else dot(x0 + 4, ly - 4, k, 4);
-        g.fillStyle = "#e9e1dc"; g.fillText(l, x0 + 13, ly); } });
+        g.fillStyle = INK.bone; g.fillText(l, x0 + 13, ly); } });
       return cv;
     }
     // each online modem's redaman by its dot: the dB button shows them all (kept in this browser); redaman tinggi (below

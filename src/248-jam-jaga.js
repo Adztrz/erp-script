@@ -61,7 +61,7 @@
         const base = jgTitle ?? document.title.replace(/^\(\d+\) (sisa|lewat) [^·]+· /, "");
         jgTitle = base; document.title = `${text} · ${base}`;
         if (link && jgIcon == null) { jgIcon = link.href; const c = document.createElement("canvas"); c.width = c.height = 32; const g = c.getContext("2d");
-          g.fillStyle = "#07090b"; g.beginPath(); g.arc(16, 16, 15, 0, 7); g.fill(); g.fillStyle = "#f12614"; g.beginPath(); g.arc(16, 16, 10, 0, 7); g.fill(); link.href = c.toDataURL(); }
+          g.fillStyle = INK.canvas; g.beginPath(); g.arc(16, 16, 15, 0, 7); g.fill(); g.fillStyle = INK.red; g.beginPath(); g.arc(16, 16, 10, 0, 7); g.fill(); link.href = c.toDataURL(); }
       } else if (jgTitle != null) { document.title = jgTitle; jgTitle = null; if (link && jgIcon != null) { link.href = jgIcon; jgIcon = null; } }
     }
     function jgChime() {
@@ -190,23 +190,23 @@
     setInterval(jgPill, 30000); addEventListener("resize", jgPill); // the time left ticks between readings
     { const css = document.createElement("style"); css.id = "erp-jg"; css.textContent = `
       .jg-pill { position: fixed; z-index: 2147483001; height: 34px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 17px; cursor: pointer;
-        font: 500 13px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; border: 1px solid #363738;
-        background: #1a1d1e; color: #efefed; box-shadow: 0 6px 18px -4px rgba(0,0,0,.55); }
-      .jg-pill b { font-weight: 700; } .jg-pill .sub { color: #b3b0af; font-size: 12px; } .jg-pill b + span::before, .jg-pill span + .sub::before { content: "·"; margin-right: 8px; color: #8a8b8a; }
-      .jg-pill.calm { background: #121516; } .jg-pill.warn { background: #e0b252; border-color: #e0b252; color: #1a1305; } .jg-pill.warn .sub, .jg-pill.warn b + span::before { color: #3d2d0b; }
-      .jg-pill.late { background: #b81f12; border-color: #f12614; color: #fff; } .jg-pill.late .sub, .jg-pill.late b + span::before { color: #ffd9d4; }
+        font: 500 13px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; border: 1px solid var(--edge);
+        background: var(--raised); color: var(--paper); box-shadow: 0 6px 18px -4px rgba(0,0,0,.55); }
+      .jg-pill b { font-weight: 700; } .jg-pill .sub { color: var(--body); font-size: 12px; } .jg-pill b + span::before, .jg-pill span + .sub::before { content: "·"; margin-right: 8px; color: var(--muted); }
+      .jg-pill.calm { background: #121516; } .jg-pill.warn { background: var(--amber); border-color: var(--amber); color: #1a1305; } .jg-pill.warn .sub, .jg-pill.warn b + span::before { color: #3d2d0b; }
+      .jg-pill.late { background: #b81f12; border-color: var(--red); color: #fff; } .jg-pill.late .sub, .jg-pill.late b + span::before { color: #ffd9d4; }
       .jg-say { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-      .jg-pill:hover { filter: brightness(1.08); } .jg-pill:focus-visible { outline: 2px solid #e9e1dc; outline-offset: 3px; }
+      .jg-pill:hover { filter: brightness(1.08); } .jg-pill:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
       @media (prefers-reduced-motion: no-preference) { .jg-pill.late { animation: jg-pulse 1.6s ease-in-out infinite; }
         @keyframes jg-pulse { 50% { box-shadow: 0 6px 18px -4px rgba(0,0,0,.55), 0 0 0 6px rgba(241,38,20,.28); } } }
       .erp-dock .jg-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; align-self: center; background: #5a5d5e; }
-      .erp-dock .jg-dot.warn { background: #e0b252; } .erp-dock .jg-dot.late { background: #f12614; } .erp-dock .jg-dot.clear { background: #55bc82; }
+      .erp-dock .jg-dot.warn { background: var(--amber); } .erp-dock .jg-dot.late { background: var(--red); } .erp-dock .jg-dot.clear { background: var(--green); }
       .erp-dock .item.jg-chat .jg-dot { grid-row: 1 / span 2; }
-      .erp-dock .jg-left { font-variant-numeric: tabular-nums; } .erp-dock .jg-left.warn { color: #e0b252; } .erp-dock .jg-left.late { color: #ff7a6b; font-weight: 600; }
+      .erp-dock .jg-left { font-variant-numeric: tabular-nums; } .erp-dock .jg-left.warn { color: var(--amber); } .erp-dock .jg-left.late { color: #ff7a6b; font-weight: 600; }
       .erp-dock .jg-headrow { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-      .erp-dock .jg-key { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); white-space: nowrap; } .erp-dock .jg-key .jg-dot + * { margin-right: 6px; }
+      .erp-dock .jg-key { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; } .erp-dock .jg-key .jg-dot + * { margin-right: 6px; }
       .erp-dock .jg-key .jg-dot { width: 7px; height: 7px; }
-      .erp-dock .jg-when { font-size: 11.5px; color: var(--muted); align-self: center; font-variant-numeric: tabular-nums; }
+      .erp-dock .jg-when { font-size: 12px; color: var(--muted); align-self: center; font-variant-numeric: tabular-nums; }
       .erp-dock .jg-link { font-size: 12px; color: var(--body); align-self: center; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--edge); }
       .erp-dock .jg-link:hover { color: var(--paper); }
       .erp-dock .jg-group { margin: 10px 0 2px; font-size: 12px; font-weight: 600; color: var(--paper); }

@@ -276,7 +276,7 @@
     }
     addEventListener("resize", () => { if (chw.el) { chatSize(); chatPlace(); } });
     { const css = document.createElement("style"); css.id = "erp-chat"; css.textContent = `
-      .erp-chat { --ch-bg: #0b0e10; --ch-raised: #12171a; --ch-line: #262a2c; --ch-text: #ecebe8; --ch-dim: #9a9b99; --ch-bone: #e9e1dc;
+      .erp-chat { --ch-bg: #0b0e10; --ch-raised: #12171a; --ch-line: #262a2c; --ch-text: var(--paper); --ch-dim: #9a9b99; --ch-bone: var(--bone);
         position: fixed; z-index: 2147483001; left: 50%; top: 50%; transform: translate(-50%, -50%); height: min(780px, calc(100vh - 48px));
         display: flex; flex-direction: column; background: var(--ch-bg); color: var(--ch-text); border: 1px solid var(--ch-line); border-radius: 14px;
         box-shadow: 0 24px 64px -12px rgba(0,0,0,.6), 0 2px 8px rgba(0,0,0,.35); font: 14px/1.45 system-ui, sans-serif; overflow: hidden; }
@@ -287,16 +287,16 @@
       .erp-chat svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
       .erp-chat .ch-head { display: flex; align-items: stretch; gap: 8px; padding: 6px 6px 0 6px; border-bottom: 1px solid var(--ch-line); background: var(--ch-raised); }
       .erp-chat .ch-tabs { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
-      .erp-chat .ch-more { flex: none; align-self: center; margin-left: 6px; padding: 5px 10px; border: 1px solid #e0b252; border-radius: 8px; background: transparent; color: #e0b252; font: 600 12px/1.2 inherit; cursor: pointer; white-space: nowrap; }
-      .erp-chat .ch-more:hover { background: rgba(224, 178, 82, .12); } .erp-chat .ch-more:focus-visible { outline: 2px solid #e9e1dc; outline-offset: 2px; }
+      .erp-chat .ch-more { flex: none; align-self: center; margin-left: 6px; padding: 5px 10px; border: 1px solid var(--amber); border-radius: 8px; background: transparent; color: var(--amber); font: 600 12px/1.2 inherit; cursor: pointer; white-space: nowrap; }
+      .erp-chat .ch-more:hover { background: rgba(224, 178, 82, .12); } .erp-chat .ch-more:focus-visible { outline: 2px solid var(--bone); outline-offset: 2px; }
       .erp-chat .ch-tab { min-width: 0; max-width: 320px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 14px 9px; border: 0; border-radius: 9px 9px 0 0;
         background: none; color: var(--ch-dim); font: inherit; text-align: left; cursor: pointer; box-shadow: inset 0 -2px 0 transparent; }
       .erp-chat .ch-tabtop { display: flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
-      .erp-chat .ch-wait { width: 7px; height: 7px; border-radius: 50%; flex: none; background: #5a5d5e; } .erp-chat .ch-wait.warn { background: #e0b252; } .erp-chat .ch-wait.late { background: #f12614; }
-      .erp-chat .ch-left { flex: none; font-size: 11.5px; font-weight: 600; color: var(--ch-dim); font-variant-numeric: tabular-nums; } .erp-chat .ch-left.warn { color: #e0b252; } .erp-chat .ch-left.late { color: #ff7a6b; }
+      .erp-chat .ch-wait { width: 7px; height: 7px; border-radius: 50%; flex: none; background: #5a5d5e; } .erp-chat .ch-wait.warn { background: var(--amber); } .erp-chat .ch-wait.late { background: var(--red); }
+      .erp-chat .ch-left { flex: none; font-size: 12px; font-weight: 600; color: var(--ch-dim); font-variant-numeric: tabular-nums; } .erp-chat .ch-left.warn { color: var(--amber); } .erp-chat .ch-left.late { color: #ff7a6b; }
       .erp-chat .ch-tab b { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; }
       .erp-chat .ch-tab:hover { color: var(--ch-text); } .erp-chat .ch-tab.on { color: var(--ch-text); background: var(--ch-bg); box-shadow: inset 0 -2px 0 var(--ch-bone); }
-      .erp-chat .ch-sub { font-size: 11.5px; color: var(--ch-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-variant-numeric: tabular-nums; }
+      .erp-chat .ch-sub { font-size: 12px; color: var(--ch-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-variant-numeric: tabular-nums; }
       .erp-chat .ch-tools { display: flex; align-items: center; gap: 2px; padding-bottom: 6px; }
       .erp-chat .ch-tools > * { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--ch-dim); cursor: pointer; }
       .erp-chat .ch-tools > *:hover { background: #1c2124; color: var(--ch-text); }
@@ -307,8 +307,8 @@
       .erp-chat .ch-msg.in { align-self: flex-start; background: #1a2023; border-top-left-radius: 3px; }
       .erp-chat .ch-msg.out { align-self: flex-end; background: #17362f; border-top-right-radius: 3px; }
       .erp-chat .ch-msg.fail { box-shadow: inset 0 0 0 1px #e5484d; }
-      .erp-chat .ch-text { white-space: pre-wrap; } .erp-chat .ch-who { font-size: 11.5px; color: #8fd1b9; font-weight: 600; }
-      .erp-chat .ch-time { align-self: flex-end; font-size: 11px; color: var(--ch-dim); font-variant-numeric: tabular-nums; }
+      .erp-chat .ch-text { white-space: pre-wrap; } .erp-chat .ch-who { font-size: 12px; color: #8fd1b9; font-weight: 600; }
+      .erp-chat .ch-time { align-self: flex-end; font-size: 12px; color: var(--ch-dim); font-variant-numeric: tabular-nums; }
       .erp-chat .ch-img { padding: 0; border: 0; background: #0f1315; cursor: zoom-in; border-radius: 8px; overflow: hidden; display: block; min-width: 120px; min-height: 80px; }
       .erp-chat .ch-img img { display: block; max-width: 100%; max-height: 300px; }
       .erp-chat .ch-file, .erp-chat .ch-loc { display: inline-flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,.05); border: 0; color: var(--ch-text); font: inherit; cursor: pointer; text-decoration: none; text-align: left; }
@@ -329,13 +329,13 @@
       .erp-chat .ch-compose { display: flex; align-items: flex-end; gap: 8px; }
       .erp-chat .ch-attach { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--ch-dim); cursor: pointer; } .erp-chat .ch-attach:hover { color: var(--ch-text); background: #1c2124; }
       .erp-chat textarea { flex: 1; resize: none; min-height: 40px; max-height: 160px; field-sizing: content; box-sizing: border-box; background: var(--ch-bg); color: var(--ch-text); border: 1px solid #34393b; border-radius: 10px; padding: 9px 12px; font: inherit; caret-color: var(--ch-bone); }
-      .erp-chat textarea::placeholder { color: #808280; } .erp-chat textarea:focus { outline: none; border-color: #8a8b8a; }
-      .erp-chat .ch-send { height: 40px; display: inline-flex; align-items: center; gap: 7px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--ch-bone); color: #07090b; font: inherit; font-weight: 600; cursor: pointer; }
+      .erp-chat textarea::placeholder { color: #808280; } .erp-chat textarea:focus { outline: none; border-color: var(--muted); }
+      .erp-chat .ch-send { height: 40px; display: inline-flex; align-items: center; gap: 7px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--ch-bone); color: var(--canvas); font: inherit; font-weight: 600; cursor: pointer; }
       .erp-chat .ch-send:hover { background: #fff; } .erp-chat .ch-send:disabled { opacity: .55; cursor: progress; } .erp-chat .ch-send svg { width: 16px; height: 16px; }
       .erp-chat .ch-row { display: flex; align-items: center; gap: 12px; font-size: 12.5px; color: var(--ch-dim); }
       .erp-chat .ch-row label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; } .erp-chat .ch-row input { accent-color: var(--ch-bone); }
       .erp-chat .ch-status { margin-left: auto; } .erp-chat .ch-status.bad { color: #ff8a8a; }
-      .erp-chat .ch-drop { position: absolute; inset: 0; display: none; place-items: center; background: rgba(7,9,11,.84); border: 2px dashed #8a8b8a; border-radius: 14px; font-size: 16px; font-weight: 600; color: var(--ch-text); pointer-events: none; }
+      .erp-chat .ch-drop { position: absolute; inset: 0; display: none; place-items: center; background: rgba(7,9,11,.84); border: 2px dashed var(--muted); border-radius: 14px; font-size: 16px; font-weight: 600; color: var(--ch-text); pointer-events: none; }
       .erp-chat.dragging .ch-drop { display: grid; }
       .ch-lightbox { position: fixed; inset: 0; z-index: 2147483003; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(4,5,6,.9); cursor: zoom-out; }
       .ch-lightbox img { max-width: calc(100vw - 64px); max-height: calc(100vh - 110px); border-radius: 6px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
