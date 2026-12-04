@@ -144,8 +144,10 @@
       box.append(el("p", null, "Daftar pelanggan belum ada di browser ini. Sekali muat (sekitar 30 dtk) lalu pencarian pelanggan jalan instan, dan diperbarui sendiri."), b);
       return box;
     }
+    let bodySig = null; // the view the rows last came in for: the same view again redraws without motion
     function drawBody() {
       topBox();
+      { const sig = viewSig() + (view.q || ""); panel?.classList.toggle("still", sig === bodySig); bodySig = sig; }
       const body = panel?.querySelector(".scroll"); if (!body) return;
       const was = (mapWas = new Map([...document.querySelectorAll(".erp-dock .map[data-what]")].map((m) => [m.dataset.what, m])));
       const full = fullMap(); if (full) full.kept = false;

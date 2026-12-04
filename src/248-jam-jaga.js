@@ -35,13 +35,18 @@
     function jgPill() {
       const w = jg.wa || [], sig = (jg.cand || []).filter((c) => c.sig).length;
       let p = document.querySelector(".jg-pill");
-      if (!w.length && !sig) { p?.remove(); jgTab(null); return; }
-      if (!p) { p = el("button", "jg-pill"); p.type = "button"; p.setAttribute("aria-live", "polite"); document.body.append(p); }
+      if (!w.length && !sig) { p?.remove(); document.querySelector(".jg-say")?.remove(); jgTab(null); return; }
+      if (!p) { p = el("button", "jg-pill"); p.type = "button"; document.body.append(p); }
+      // a screen reader hears the pill only when what it says changes (a new chat, a new level), not its clock every 30 s
+      let say = document.querySelector(".jg-say");
+      if (!say) { say = el("div", "jg-say"); say.setAttribute("role", "status"); say.setAttribute("aria-live", "polite"); document.body.append(say); }
       const m = w.length ? jgMin(w[0].at) : 0, lv = w.length ? jgLevel(m) : "calm";
       p.className = `jg-pill ${lv}`;
       p.replaceChildren(...(w.length ? [el("b", null, `${w.length} chat`), el("span", null, jgLeft(m))] : []), ...(sig ? [el("span", "sub", `${sig} tanpa tiket`)] : []));
       p.title = w.length ? `${w.length} chat WhatsApp menunggu balasan; yang terlama ${jgDur(m)} (batas ${JG_LIMIT} mnt). Klik untuk membuka semuanya (tab, yang terlama dulu).` : `${sig} pelanggan dengan tanda gangguan belum punya tiket`;
       p.setAttribute("aria-label", p.title);
+      const news = w.length ? `${w.length} chat menunggu balasan${lv === "late" ? ", lewat batas" : lv === "warn" ? ", hampir batas" : ""}` : `${sig} pelanggan belum punya tiket`;
+      if (say.dataset.k !== `${w.length}|${lv}|${sig}`) { say.dataset.k = `${w.length}|${lv}|${sig}`; say.textContent = news; }
       p.onclick = () => (w.length ? chatOpenAll(w.map((c) => ({ id: c.id, name: titleCase(c.name) }))) : (open(), view.mode = "jaga", view.card = null, drawBody(), jgCandidates()));
       const f = document.querySelector(".erp-dock-fab")?.getBoundingClientRect();
       if (f && f.width) { p.style.right = `${Math.round(innerWidth - f.left + 10)}px`; p.style.bottom = `${Math.round(innerHeight - f.bottom + (f.height - 34) / 2)}px`; }
@@ -190,6 +195,7 @@
       .jg-pill b { font-weight: 700; } .jg-pill .sub { color: #b3b0af; font-size: 12px; } .jg-pill b + span::before, .jg-pill span + .sub::before { content: "·"; margin-right: 8px; color: #8a8b8a; }
       .jg-pill.calm { background: #121516; } .jg-pill.warn { background: #e0b252; border-color: #e0b252; color: #1a1305; } .jg-pill.warn .sub, .jg-pill.warn b + span::before { color: #3d2d0b; }
       .jg-pill.late { background: #b81f12; border-color: #f12614; color: #fff; } .jg-pill.late .sub, .jg-pill.late b + span::before { color: #ffd9d4; }
+      .jg-say { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
       .jg-pill:hover { filter: brightness(1.08); } .jg-pill:focus-visible { outline: 2px solid #e9e1dc; outline-offset: 3px; }
       @media (prefers-reduced-motion: no-preference) { .jg-pill.late { animation: jg-pulse 1.6s ease-in-out infinite; }
         @keyframes jg-pulse { 50% { box-shadow: 0 6px 18px -4px rgba(0,0,0,.55), 0 0 0 6px rgba(241,38,20,.28); } } }

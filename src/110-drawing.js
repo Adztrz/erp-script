@@ -18,7 +18,8 @@
       .erp-dock { position: fixed; z-index: 2147483002; width: min(440px, calc(100vw - 32px)); max-height: min(640px, calc(100vh - 120px)); display: flex; flex-direction: column;
         border-radius: 10px; background: var(--card); color: var(--body); overflow: hidden; transform-origin: bottom right;
         box-shadow: inset 0 0 0 1px var(--edge), 0 40px 32px rgba(0,0,0,.18), 0 22px 18px rgba(0,0,0,.2), 0 12px 10px rgba(0,0,0,.2), 0 6px 5px rgba(0,0,0,.18), 0 2px 2px rgba(0,0,0,.2);
-        animation: erp-ht-open .5s var(--out) both; }
+        animation: erp-dock-fade .12s var(--out) both; }
+      @keyframes erp-dock-fade { from { opacity: 0; transform: translateY(4px); } }
       .erp-dock.erp-dock-inline { position: relative; z-index: auto; width: auto; max-height: none; margin: 8px 12px; padding: 10px 12px 2px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--edge); animation: none; flex-shrink: 0; }
       .erp-dock-inline .answer { margin: 0; padding: 0; background: none; box-shadow: none; }
       .erp-dock-inline .answer .reply { display: none; } .erp-dock-inline.open .answer .reply { display: block; }
@@ -28,17 +29,15 @@
       .erp-dock-inline .quick .mine { display: inline-flex; align-items: center; } .erp-dock-inline .quick .mine .x { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; font-size: 14px; }
       .erp-dock-inline .quick .mine .x:hover { color: var(--paper); } .erp-dock-inline .quick .add { color: var(--muted); }
       .erp-dock-inline .answer .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-      .erp-dock.out { animation: erp-ht-close .22s cubic-bezier(.5, 0, .75, 0) both; pointer-events: none; }
-      /* Halftone motion: a wave front of dots. Solid behind the front, a band of dots on it, nothing ahead; the mask
-         goes once the animation ends (ht-done), so shadows and the map draw as usual. */
-      .erp-dock:not(.ht-done), .erp-dock.out {
+      .erp-dock.out { animation: erp-dock-fade .1s cubic-bezier(.5, 0, .75, 0) reverse both; pointer-events: none; }
+      /* The Dock opens hundreds of times a shift, so it just fades in (120 ms). The halftone wave is kept for one moment
+         only: the map going full screen. The mask goes once that animation ends (ht-done). */
+      .erp-dock.erp-dock-full:not(.ht-done) {
         mask: radial-gradient(circle at var(--ox, 100%) var(--oy, 100%), #000 calc(var(--ht-w) - 56px), transparent calc(var(--ht-w) - 55px)) 0 0 / 100% 100% no-repeat,
           radial-gradient(circle, #000 1.6px, transparent 2.2px) 0 0 / 6px 6px,
           radial-gradient(circle at var(--ox, 100%) var(--oy, 100%), #000 calc(var(--ht-w) - 8px), transparent var(--ht-w)) 0 0 / 100% 100% no-repeat;
         mask-composite: add, intersect; }
       .erp-dock.erp-dock-full { --ox: 50%; --oy: 50%; }
-      @keyframes erp-ht-open { from { --ht-w: 0px; transform: translateY(6px); } to { --ht-w: 1100px; transform: none; } }
-      @keyframes erp-ht-close { from { --ht-w: 900px; } to { --ht-w: 0px; transform: translateY(4px); } }
       @keyframes erp-ht-open-full { from { --ht-w: 0px; } to { --ht-w: 1500px; } }
 
       .erp-dock .top { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--hair); }
@@ -257,13 +256,10 @@
       .erp-dock .map .attr { position: absolute; right: 8px; bottom: 2px; font-size: 9px; color: rgba(255,255,255,.75); text-shadow: 0 1px 2px #000; pointer-events: none; }
       .erp-dock .counts span { display: inline-flex; align-items: center; gap: 6px; } .erp-dock .counts .dot { width: 8px; height: 8px; }
       .erp-dock .counts { display: flex; gap: 12px; font-size: 13px; } .erp-dock .counts b { color: var(--paper); font-weight: 500; }
-      .erp-dock .rise { animation: erp-ht-wipe .46s var(--soft) both; animation-delay: calc(var(--i, 0) * 35ms); }
-      .erp-dock .rise:not(.ht-done) {
-        mask: linear-gradient(90deg, #000 calc(var(--ht-p) - 22%), transparent calc(var(--ht-p) - 22% + 1px)) 0 0 / 100% 100% no-repeat,
-          radial-gradient(circle, #000 1.4px, transparent 2px) 0 0 / 5px 5px,
-          linear-gradient(90deg, #000 calc(var(--ht-p) - 2%), transparent var(--ht-p)) 0 0 / 100% 100% no-repeat;
-        mask-composite: add, intersect; }
-      @keyframes erp-ht-wipe { from { --ht-p: 0%; transform: translateY(4px); } to { --ht-p: 124%; transform: none; } }
+      /* rows come in once, when you go to a view (160 ms, a short stagger); a redraw of the same view doesn't move them */
+      .erp-dock .rise { animation: erp-rise .16s var(--out) both; animation-delay: calc(min(var(--i, 0), 6) * 18ms); }
+      .erp-dock.still .rise { animation: none; }
+      @keyframes erp-rise { from { opacity: 0; transform: translateY(3px); } }
       .erp-dock .note.ld::before { content: ""; display: inline-block; vertical-align: -1px; width: 31px; height: 9px; margin-right: 8px;
         background: radial-gradient(circle, var(--bone) 0 1.2px, transparent 1.7px) 0 0 / 5px 5px;
         mask: linear-gradient(90deg, rgba(0,0,0,.18) calc(var(--ht-p) - 70%), #000 calc(var(--ht-p) - 35%), rgba(0,0,0,.18) var(--ht-p)); animation: erp-ht-scan 1.2s cubic-bezier(.45, 0, .55, 1) infinite; }

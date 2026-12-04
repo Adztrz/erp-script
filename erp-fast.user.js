@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.53.0
+// @version      3.53.1
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -1895,7 +1895,8 @@
       .erp-dock { position: fixed; z-index: 2147483002; width: min(440px, calc(100vw - 32px)); max-height: min(640px, calc(100vh - 120px)); display: flex; flex-direction: column;
         border-radius: 10px; background: var(--card); color: var(--body); overflow: hidden; transform-origin: bottom right;
         box-shadow: inset 0 0 0 1px var(--edge), 0 40px 32px rgba(0,0,0,.18), 0 22px 18px rgba(0,0,0,.2), 0 12px 10px rgba(0,0,0,.2), 0 6px 5px rgba(0,0,0,.18), 0 2px 2px rgba(0,0,0,.2);
-        animation: erp-ht-open .5s var(--out) both; }
+        animation: erp-dock-fade .12s var(--out) both; }
+      @keyframes erp-dock-fade { from { opacity: 0; transform: translateY(4px); } }
       .erp-dock.erp-dock-inline { position: relative; z-index: auto; width: auto; max-height: none; margin: 8px 12px; padding: 10px 12px 2px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--edge); animation: none; flex-shrink: 0; }
       .erp-dock-inline .answer { margin: 0; padding: 0; background: none; box-shadow: none; }
       .erp-dock-inline .answer .reply { display: none; } .erp-dock-inline.open .answer .reply { display: block; }
@@ -1905,17 +1906,15 @@
       .erp-dock-inline .quick .mine { display: inline-flex; align-items: center; } .erp-dock-inline .quick .mine .x { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; font-size: 14px; }
       .erp-dock-inline .quick .mine .x:hover { color: var(--paper); } .erp-dock-inline .quick .add { color: var(--muted); }
       .erp-dock-inline .answer .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-      .erp-dock.out { animation: erp-ht-close .22s cubic-bezier(.5, 0, .75, 0) both; pointer-events: none; }
-      /* Halftone motion: a wave front of dots. Solid behind the front, a band of dots on it, nothing ahead; the mask
-         goes once the animation ends (ht-done), so shadows and the map draw as usual. */
-      .erp-dock:not(.ht-done), .erp-dock.out {
+      .erp-dock.out { animation: erp-dock-fade .1s cubic-bezier(.5, 0, .75, 0) reverse both; pointer-events: none; }
+      /* The Dock opens hundreds of times a shift, so it just fades in (120 ms). The halftone wave is kept for one moment
+         only: the map going full screen. The mask goes once that animation ends (ht-done). */
+      .erp-dock.erp-dock-full:not(.ht-done) {
         mask: radial-gradient(circle at var(--ox, 100%) var(--oy, 100%), #000 calc(var(--ht-w) - 56px), transparent calc(var(--ht-w) - 55px)) 0 0 / 100% 100% no-repeat,
           radial-gradient(circle, #000 1.6px, transparent 2.2px) 0 0 / 6px 6px,
           radial-gradient(circle at var(--ox, 100%) var(--oy, 100%), #000 calc(var(--ht-w) - 8px), transparent var(--ht-w)) 0 0 / 100% 100% no-repeat;
         mask-composite: add, intersect; }
       .erp-dock.erp-dock-full { --ox: 50%; --oy: 50%; }
-      @keyframes erp-ht-open { from { --ht-w: 0px; transform: translateY(6px); } to { --ht-w: 1100px; transform: none; } }
-      @keyframes erp-ht-close { from { --ht-w: 900px; } to { --ht-w: 0px; transform: translateY(4px); } }
       @keyframes erp-ht-open-full { from { --ht-w: 0px; } to { --ht-w: 1500px; } }
 
       .erp-dock .top { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--hair); }
@@ -2134,13 +2133,10 @@
       .erp-dock .map .attr { position: absolute; right: 8px; bottom: 2px; font-size: 9px; color: rgba(255,255,255,.75); text-shadow: 0 1px 2px #000; pointer-events: none; }
       .erp-dock .counts span { display: inline-flex; align-items: center; gap: 6px; } .erp-dock .counts .dot { width: 8px; height: 8px; }
       .erp-dock .counts { display: flex; gap: 12px; font-size: 13px; } .erp-dock .counts b { color: var(--paper); font-weight: 500; }
-      .erp-dock .rise { animation: erp-ht-wipe .46s var(--soft) both; animation-delay: calc(var(--i, 0) * 35ms); }
-      .erp-dock .rise:not(.ht-done) {
-        mask: linear-gradient(90deg, #000 calc(var(--ht-p) - 22%), transparent calc(var(--ht-p) - 22% + 1px)) 0 0 / 100% 100% no-repeat,
-          radial-gradient(circle, #000 1.4px, transparent 2px) 0 0 / 5px 5px,
-          linear-gradient(90deg, #000 calc(var(--ht-p) - 2%), transparent var(--ht-p)) 0 0 / 100% 100% no-repeat;
-        mask-composite: add, intersect; }
-      @keyframes erp-ht-wipe { from { --ht-p: 0%; transform: translateY(4px); } to { --ht-p: 124%; transform: none; } }
+      /* rows come in once, when you go to a view (160 ms, a short stagger); a redraw of the same view doesn't move them */
+      .erp-dock .rise { animation: erp-rise .16s var(--out) both; animation-delay: calc(min(var(--i, 0), 6) * 18ms); }
+      .erp-dock.still .rise { animation: none; }
+      @keyframes erp-rise { from { opacity: 0; transform: translateY(3px); } }
       .erp-dock .note.ld::before { content: ""; display: inline-block; vertical-align: -1px; width: 31px; height: 9px; margin-right: 8px;
         background: radial-gradient(circle, var(--bone) 0 1.2px, transparent 1.7px) 0 0 / 5px 5px;
         mask: linear-gradient(90deg, rgba(0,0,0,.18) calc(var(--ht-p) - 70%), #000 calc(var(--ht-p) - 35%), rgba(0,0,0,.18) var(--ht-p)); animation: erp-ht-scan 1.2s cubic-bezier(.45, 0, .55, 1) infinite; }
@@ -5443,13 +5439,18 @@
     function jgPill() {
       const w = jg.wa || [], sig = (jg.cand || []).filter((c) => c.sig).length;
       let p = document.querySelector(".jg-pill");
-      if (!w.length && !sig) { p?.remove(); jgTab(null); return; }
-      if (!p) { p = el("button", "jg-pill"); p.type = "button"; p.setAttribute("aria-live", "polite"); document.body.append(p); }
+      if (!w.length && !sig) { p?.remove(); document.querySelector(".jg-say")?.remove(); jgTab(null); return; }
+      if (!p) { p = el("button", "jg-pill"); p.type = "button"; document.body.append(p); }
+      // a screen reader hears the pill only when what it says changes (a new chat, a new level), not its clock every 30 s
+      let say = document.querySelector(".jg-say");
+      if (!say) { say = el("div", "jg-say"); say.setAttribute("role", "status"); say.setAttribute("aria-live", "polite"); document.body.append(say); }
       const m = w.length ? jgMin(w[0].at) : 0, lv = w.length ? jgLevel(m) : "calm";
       p.className = `jg-pill ${lv}`;
       p.replaceChildren(...(w.length ? [el("b", null, `${w.length} chat`), el("span", null, jgLeft(m))] : []), ...(sig ? [el("span", "sub", `${sig} tanpa tiket`)] : []));
       p.title = w.length ? `${w.length} chat WhatsApp menunggu balasan; yang terlama ${jgDur(m)} (batas ${JG_LIMIT} mnt). Klik untuk membuka semuanya (tab, yang terlama dulu).` : `${sig} pelanggan dengan tanda gangguan belum punya tiket`;
       p.setAttribute("aria-label", p.title);
+      const news = w.length ? `${w.length} chat menunggu balasan${lv === "late" ? ", lewat batas" : lv === "warn" ? ", hampir batas" : ""}` : `${sig} pelanggan belum punya tiket`;
+      if (say.dataset.k !== `${w.length}|${lv}|${sig}`) { say.dataset.k = `${w.length}|${lv}|${sig}`; say.textContent = news; }
       p.onclick = () => (w.length ? chatOpenAll(w.map((c) => ({ id: c.id, name: titleCase(c.name) }))) : (open(), view.mode = "jaga", view.card = null, drawBody(), jgCandidates()));
       const f = document.querySelector(".erp-dock-fab")?.getBoundingClientRect();
       if (f && f.width) { p.style.right = `${Math.round(innerWidth - f.left + 10)}px`; p.style.bottom = `${Math.round(innerHeight - f.bottom + (f.height - 34) / 2)}px`; }
@@ -5598,6 +5599,7 @@
       .jg-pill b { font-weight: 700; } .jg-pill .sub { color: #b3b0af; font-size: 12px; } .jg-pill b + span::before, .jg-pill span + .sub::before { content: "·"; margin-right: 8px; color: #8a8b8a; }
       .jg-pill.calm { background: #121516; } .jg-pill.warn { background: #e0b252; border-color: #e0b252; color: #1a1305; } .jg-pill.warn .sub, .jg-pill.warn b + span::before { color: #3d2d0b; }
       .jg-pill.late { background: #b81f12; border-color: #f12614; color: #fff; } .jg-pill.late .sub, .jg-pill.late b + span::before { color: #ffd9d4; }
+      .jg-say { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
       .jg-pill:hover { filter: brightness(1.08); } .jg-pill:focus-visible { outline: 2px solid #e9e1dc; outline-offset: 3px; }
       @media (prefers-reduced-motion: no-preference) { .jg-pill.late { animation: jg-pulse 1.6s ease-in-out infinite; }
         @keyframes jg-pulse { 50% { box-shadow: 0 6px 18px -4px rgba(0,0,0,.55), 0 0 0 6px rgba(241,38,20,.28); } } }
@@ -6117,8 +6119,10 @@
       box.append(el("p", null, "Daftar pelanggan belum ada di browser ini. Sekali muat (sekitar 30 dtk) lalu pencarian pelanggan jalan instan, dan diperbarui sendiri."), b);
       return box;
     }
+    let bodySig = null; // the view the rows last came in for: the same view again redraws without motion
     function drawBody() {
       topBox();
+      { const sig = viewSig() + (view.q || ""); panel?.classList.toggle("still", sig === bodySig); bodySig = sig; }
       const body = panel?.querySelector(".scroll"); if (!body) return;
       const was = (mapWas = new Map([...document.querySelectorAll(".erp-dock .map[data-what]")].map((m) => [m.dataset.what, m])));
       const full = fullMap(); if (full) full.kept = false;
