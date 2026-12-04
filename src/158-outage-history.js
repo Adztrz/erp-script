@@ -29,11 +29,11 @@
       return { events: events.filter((e) => e.end > since), map };
     }
     function historyView() {
-      const out = [], head = el("div", "rhead"), eb = el("div", "eyebrow"); eb.style.margin = "10px 6px 6px"; eb.append("Riwayat gangguan");
+      const out = [], head = el("div", "rhead"), eb = el("div", "eyebrow"); eb.style.margin = "10px 6px 6px"; eb.append("Outage history");
       const days = view.histDays || 30, seg = el("div", "tools");
-      for (const d of [7, 30, 90]) { const b = el("button", `btn${d === days ? " primary" : ""}`, `${d} hari`); b.type = "button"; b.onclick = () => { view.histDays = d; drawBody(); }; seg.append(b); }
+      for (const d of [7, 30, 90]) { const b = el("button", `btn${d === days ? " primary" : ""}`, `${d} days`); b.type = "button"; b.onclick = () => { view.histDays = d; drawBody(); }; seg.append(b); }
       head.append(eb, seg);
-      const back = el("button", "back", "← Kembali"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
+      const back = el("button", "back", "← Back"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
       out.push(head, back);
       if (!incidents) { out.push(el("p", "note ld", "Reading the incident log…")); incList().then(() => view.mode === "history" && drawBody()); return out; }
       const since = Date.now() - days * 86400000, { events, map } = histEvents(incidents, since);
@@ -82,6 +82,6 @@
     }
     function historyItem(i) {
       const b = el("button", "item rise"); b.type = "button"; b.style.setProperty("--i", String(i));
-      b.append(svg("M12 7v5l3 2M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4"), el("span", "t", "Riwayat gangguan"), el("span", "r", ""), el("span", "s", "Di mana dan kapan gangguan berulang, ditelusuri dengan peta jaringan"));
+      b.append(svg("M12 7v5l3 2M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4"), el("span", "t", "Outage history"), el("span", "r", ""), el("span", "s", "Where and when outages keep happening, traced with the network map"));
       b.onclick = () => { view.mode = "history"; view.card = null; drawBody(); }; return b;
     }

@@ -18,7 +18,7 @@
       const tools = el("div", "tools"), again = el("button", "btn", ontsLoading ? "Reading…" : "Read the OLTs again"); again.type = "button"; again.disabled = !!ontsLoading;
       again.onclick = () => { refreshOnts().then(() => drawBody()).catch(() => drawBody()); drawBody(); };
       tools.append(onts ? `OLT lists ${when(onts.at)}` : "", again); head.append(e, tools); out.push(head);
-      const back = el("button", "back", "← Kembali"); back.type = "button"; back.style.marginLeft = "6px";
+      const back = el("button", "back", "← Back"); back.type = "button"; back.style.marginLeft = "6px";
       back.onclick = () => { if (view.pon) { view.pon = null; if (view.from) { view.mode = view.from; view.from = null; } } else view.mode = null; drawBody(); };
       out.push(back);
     }

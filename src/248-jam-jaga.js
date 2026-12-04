@@ -6,14 +6,14 @@
     //    too, so it shows from other tabs. One chime per chat at 20 minutes (one tab chimes). Only the chat list is read.
     // 2. A disturbance handled without a ticket: today's customers who wrote on WhatsApp, and those the Dock did something
     //    for (Putus sesi, reboot, WiFi…), with no ticket from the last 24 hours and none open. Those with a sign of trouble
-    //    (a Dock action, or offline now) come first with "Buat tiket"; chat-only ones are folded. A lookup that failed is
-    //    listed as not checked (never dropped), "Bukan gangguan" can be undone, and the hidden ones are listed.
+    //    (a Dock action, or offline now) come first with "Open ticket"; chat-only ones are folded. A lookup that failed is
+    //    listed as not checked (never dropped), "Not a disturbance" can be undone, and the hidden ones are listed.
     const JG_SKIP = "erpDock.jgSkip", JG_CHIMED = "erpDock.jgChimed", JG_LIMIT = 30, JG_CHECK = 120;
     const jg = { wa: null, waAt: 0, waErr: "", all: null, tix: new Map(), tixAt: 0, fail: new Set(), cand: null, total: 0, checkedAt: 0, loading: false, undo: null };
     const jgName = (c) => c.nama_terdaftar || c.nama_kontak || c.wa_id || "?";
     const jgMin = (t) => Math.max(0, Math.floor((Date.now() - t) / 60000));
-    const jgDur = (m) => (m < 60 ? `${m} mnt` : `${Math.floor(m / 60)} jam ${m % 60} mnt`); // to the minute: the 30-minute rule needs it
-    const jgLeft = (m) => (m < JG_LIMIT ? `sisa ${JG_LIMIT - m} mnt` : `lewat ${jgDur(m - JG_LIMIT)}`);
+    const jgDur = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`); // to the minute: the 30-minute rule needs it
+    const jgLeft = (m) => (m < JG_LIMIT ? `${JG_LIMIT - m} min left` : `${jgDur(m - JG_LIMIT)} over`);
     const jgLevel = (m) => (m >= 25 ? "late" : m >= 15 ? "warn" : "wait");
     const jgToday = () => new Date().toDateString();
     async function jgWa() {
@@ -42,10 +42,10 @@
       if (!say) { say = el("div", "jg-say"); say.setAttribute("role", "status"); say.setAttribute("aria-live", "polite"); document.body.append(say); }
       const m = w.length ? jgMin(w[0].at) : 0, lv = w.length ? jgLevel(m) : "calm";
       p.className = `jg-pill ${lv}`;
-      p.replaceChildren(...(w.length ? [el("b", null, `${w.length} chat`), el("span", null, jgLeft(m))] : []), ...(sig ? [el("span", "sub", `${sig} tanpa tiket`)] : []));
-      p.title = w.length ? `${w.length} chat WhatsApp menunggu balasan; yang terlama ${jgDur(m)} (batas ${JG_LIMIT} mnt). Klik untuk membuka semuanya (tab, yang terlama dulu).` : `${sig} pelanggan dengan tanda gangguan belum punya tiket`;
+      p.replaceChildren(...(w.length ? [el("b", null, `${w.length} chat`), el("span", null, jgLeft(m))] : []), ...(sig ? [el("span", "sub", `${sig} no ticket`)] : []));
+      p.title = w.length ? `${w.length} WhatsApp chat${w.length > 1 ? "s" : ""} waiting for a reply; the oldest ${jgDur(m)} (limit ${JG_LIMIT} min). Click to open them all (tabs, oldest first).` : `${sig} customer${sig > 1 ? "s" : ""} with signs of a disturbance and no ticket yet`;
       p.setAttribute("aria-label", p.title);
-      const news = w.length ? `${w.length} chat menunggu balasan${lv === "late" ? ", lewat batas" : lv === "warn" ? ", hampir batas" : ""}` : `${sig} pelanggan belum punya tiket`;
+      const news = w.length ? `${w.length} chat${w.length > 1 ? "s" : ""} waiting for a reply${lv === "late" ? ", past the limit" : lv === "warn" ? ", near the limit" : ""}` : `${sig} customer${sig > 1 ? "s" : ""} without a ticket`;
       if (say.dataset.k !== `${w.length}|${lv}|${sig}`) { say.dataset.k = `${w.length}|${lv}|${sig}`; say.textContent = news; }
       p.onclick = () => (w.length ? chatOpenAll(w.map((c) => ({ id: c.id, name: titleCase(c.name) }))) : (open(), view.mode = "jaga", view.card = null, drawBody(), jgCandidates()));
       const f = document.querySelector(".erp-dock-fab")?.getBoundingClientRect();
@@ -58,7 +58,7 @@
       if (document.querySelector('[data-layar-wajib][aria-label="Alarm insiden kritis"]')) return;
       const link = document.querySelector('link[rel~="icon"]');
       if (text) {
-        const base = jgTitle ?? document.title.replace(/^\(\d+\) (sisa|lewat) [^·]+· /, "");
+        const base = jgTitle ?? document.title.replace(/^\(\d+\) [^·]+ (left|over) · /, "");
         jgTitle = base; document.title = `${text} · ${base}`;
         if (link && jgIcon == null) { jgIcon = link.href; const c = document.createElement("canvas"); c.width = c.height = 32; const g = c.getContext("2d");
           g.fillStyle = INK.canvas; g.beginPath(); g.arc(16, 16, 15, 0, 7); g.fill(); g.fillStyle = INK.red; g.beginPath(); g.arc(16, 16, 10, 0, 7); g.fill(); link.href = c.toDataURL(); }
@@ -92,7 +92,7 @@
           add(c.customer_fs_id, byDoc.get(c.customer_fs_id) || { nama: jgName(c), username: "", customerDocId: c.customer_fs_id }, `WA ${hhmm(at)}`, at, false); cand.get(c.customer_fs_id).chat = c.id; }
         for (const x of (await idbGet("shiftlog").catch(() => null)) || []) { if (x.t < t0 || !x.rujukan) continue;
           const r = byUser.get(String(x.rujukan).toLowerCase()); if (r?.customerDocId) add(r.customerDocId, r, `${x.teks.split(" ").slice(0, 3).join(" ")} ${hhmm(x.t)}`, x.t, true); }
-        // their tickets (kept 5 minutes; "Cek lagi" clears): a ticket from the last 24 hours, or any still open, covers them
+        // their tickets (kept 5 minutes; "Check again" clears): a ticket from the last 24 hours, or any still open, covers them
         if (force || Date.now() - jg.tixAt > 5 * 60000) { jg.tix.clear(); jg.fail.clear(); jg.tixAt = Date.now(); }
         const need = [...cand.keys()].filter((d) => !jg.tix.has(d)).slice(0, JG_CHECK);
         for (let i = 0; i < need.length; i += 6) await Promise.all(need.slice(i, i + 6).map((d) =>
@@ -113,24 +113,24 @@
     }
     // ---- the view ----
     function jgChatRow(c) {
-      const m = jgMin(c.at), lv = jgLevel(m), row = el("button", "item jg-chat"); row.type = "button"; row.title = "Buka chat di sini (ini menandainya sudah dibaca)";
+      const m = jgMin(c.at), lv = jgLevel(m), row = el("button", "item jg-chat"); row.type = "button"; row.title = "Open the chat here (this marks it read)";
       row.onclick = () => chatOpen(c.id, c.name);
       row.append(el("span", `jg-dot ${lv}`), el("span", "t", titleCase(c.name)), el("span", `r jg-left ${lv}`, `${jgDur(m)} · ${jgLeft(m)}`),
-        el("span", "s", [c.wa, c.desa, c.status === "selesai" ? "pesan baru di chat yang sudah ditutup" : c.status].filter(Boolean).join(" · ")));
+        el("span", "s", [c.wa, c.desa, c.status === "selesai" ? "a new message in a closed chat" : c.status].filter(Boolean).join(" · ")));
       return row;
     }
     function jgCandRow(c) {
       const r = c.r, box = el("div", `jg-cand${c.sig ? " sig" : ""}`), name = r.nama || r.username;
-      const meta = [r.username, r.desa, c.state === "offline" ? "offline sekarang" : c.state, ...c.why, c.unchecked ? "tiketnya belum bisa dicek" : ""].filter(Boolean).join(" · ");
+      const meta = [r.username, r.desa, c.state === "offline" ? "offline now" : c.state, ...c.why, c.unchecked ? "ticket not checked yet" : ""].filter(Boolean).join(" · ");
       const nm = el("div", "jg-name", titleCase(name)); nm.title = name; box.append(nm, el("div", "jg-meta", meta));
       const acts = el("div", "actions");
-      const tk = el("button", `btn${c.sig ? " primary" : ""}`, "Buat tiket"); tk.type = "button";
+      const tk = el("button", `btn${c.sig ? " primary" : ""}`, "Open ticket"); tk.type = "button";
       tk.onclick = () => { jg.tix.delete(c.doc); openTicket(r, `Gangguan pelanggan ${name}${r.username ? ` (${r.username})` : ""}: `, "jaga"); };
       acts.append(tk);
       if (c.chat != null) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.onclick = () => chatOpen(c.chat, name); acts.append(ch); }
       else if (r.phone) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.onclick = () => chatWith(name, r.phone, ch); acts.append(ch); }
-      if (r.username) { const card = el("button", "btn", "Kartu"); card.type = "button"; card.title = "Kartu pelanggan di Dock"; card.onclick = () => { view.mode = null; view.card = r; view.sel = 0; remember(r); draw(); }; acts.append(card); }
-      const no = el("button", "btn jg-quiet", "Bukan gangguan"); no.type = "button"; no.title = "Sembunyikan untuk hari ini (bisa diurungkan)";
+      if (r.username) { const card = el("button", "btn", "Card"); card.type = "button"; card.title = "Customer card in the Dock"; card.onclick = () => { view.mode = null; view.card = r; view.sel = 0; remember(r); draw(); }; acts.append(card); }
+      const no = el("button", "btn jg-quiet", "Not a disturbance"); no.type = "button"; no.title = "Hide for today (can be undone)";
       no.onclick = () => { const k = ls.get(JG_SKIP, {}); for (const x in k) if (k[x] !== jgToday()) delete k[x]; k[c.doc] = jgToday(); ls.set(JG_SKIP, k);
         jg.cand = jg.cand.filter((x) => x !== c); (jg.hidden ||= []).push(c); jg.undo = { c, until: Date.now() + 8000 }; jgPill(); drawBody();
         setTimeout(() => { if (jg.undo?.c === c && Date.now() >= jg.undo.until) { jg.undo = null; if (view.mode === "jaga") drawBody(); } }, 8100); };
@@ -140,38 +140,38 @@
     function jagaView() {
       const out = [], head = el("div", "rhead"), e = el("div", "eyebrow"); e.style.margin = "10px 6px 6px"; e.append("Jam jaga");
       const tools = el("div", "tools");
-      const when = el("span", "jg-when", jg.waAt ? `dicek ${hhmm(Math.min(jg.waAt, jg.checkedAt || jg.waAt))}` : "");
-      const again = el("button", "btn", "Cek lagi"); again.type = "button"; again.onclick = () => { again.disabled = true; again.textContent = "Mengecek…"; jgWa().then(() => jgCandidates(true)); };
+      const when = el("span", "jg-when", jg.waAt ? `checked ${hhmm(Math.min(jg.waAt, jg.checkedAt || jg.waAt))}` : "");
+      const again = el("button", "btn", "Check again"); again.type = "button"; again.onclick = () => { again.disabled = true; again.textContent = "Checking…"; jgWa().then(() => jgCandidates(true)); };
       const inbox = el("a", "jg-link", "Inbox WA ↗"); inbox.href = "/wa/inbox";
       tools.append(when, again, inbox); head.append(e, tools);
-      const back = el("button", "back", "← Kembali"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
+      const back = el("button", "back", "← Back"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
       out.push(head, back);
       // 1. waiting for a reply
-      const s1 = el("div", "near"), h1 = el("div", "eyebrow"); h1.style.margin = "0 0 6px"; h1.append("Menunggu balasan", el("b", null, ` · batas ${JG_LIMIT} mnt`));
-      const key = el("div", "jg-key"); key.append(el("span", "jg-dot warn"), "15 mnt", el("span", "jg-dot late"), "25 mnt");
+      const s1 = el("div", "near"), h1 = el("div", "eyebrow"); h1.style.margin = "0 0 6px"; h1.append("Waiting for a reply", el("b", null, ` · limit ${JG_LIMIT} min`));
+      const key = el("div", "jg-key"); key.append(el("span", "jg-dot warn"), "15 min", el("span", "jg-dot late"), "25 min");
       const hr = el("div", "jg-headrow"); hr.append(h1, key); s1.append(hr);
-      if (!jg.wa) s1.append(el("p", jg.waErr ? "note late" : "note ld", jg.waErr ? `Inbox WA tidak menjawab: ${jg.waErr}` : "Membaca Inbox WA…"));
+      if (!jg.wa) s1.append(el("p", jg.waErr ? "note late" : "note ld", jg.waErr ? `Inbox WA didn't answer: ${jg.waErr}` : "Membaca Inbox WA…"));
       if (!jg.wa && !jg.waAt) jgWa();
-      else if (jg.wa && !jg.wa.length) s1.append(el("p", "note", "Tidak ada yang menunggu: semua chat pelanggan 12 jam terakhir sudah dibalas."));
+      else if (jg.wa && !jg.wa.length) s1.append(el("p", "note", "Nobody waiting: every customer chat from the last 12 hours has a reply."));
       else if (jg.wa) for (const c of jg.wa) s1.append(jgChatRow(c));
       out.push(s1);
       // 2. disturbances without a ticket
-      const s2 = el("div", "near"), h2 = el("div", "eyebrow"); h2.style.margin = "0 0 4px"; h2.append("Hari ini, belum ada tiket");
-      s2.append(h2, el("p", "note", "Gangguan wajib dibuatkan tiket. Yang lain: tandai Bukan gangguan."));
-      if (jg.undo && Date.now() < jg.undo.until) { const u = el("div", "jg-undo"), b = el("button", "btn", "Urungkan"); b.type = "button"; b.onclick = () => jgUnhide(jg.undo.c);
-        u.append(el("span", null, `${titleCase(jg.undo.c.r.nama || jg.undo.c.r.username)} disembunyikan untuk hari ini.`), b); s2.append(u); }
-      if (!jg.cand) { s2.append(el("p", "note ld", "Mengecek tiket mereka…")); if (jg.wa && !jg.loading) jgCandidates(); }
+      const s2 = el("div", "near"), h2 = el("div", "eyebrow"); h2.style.margin = "0 0 4px"; h2.append("Today, no ticket yet");
+      s2.append(h2, el("p", "note", "A disturbance needs a ticket. Anything else: mark it Not a disturbance."));
+      if (jg.undo && Date.now() < jg.undo.until) { const u = el("div", "jg-undo"), b = el("button", "btn", "Undo"); b.type = "button"; b.onclick = () => jgUnhide(jg.undo.c);
+        u.append(el("span", null, `${titleCase(jg.undo.c.r.nama || jg.undo.c.r.username)} hidden for today.`), b); s2.append(u); }
+      if (!jg.cand) { s2.append(el("p", "note ld", "Checking their tickets…")); if (jg.wa && !jg.loading) jgCandidates(); }
       else {
         const sig = jg.cand.filter((c) => c.sig), chat = jg.cand.filter((c) => !c.sig), bad = jg.cand.filter((c) => c.unchecked).length;
-        if (bad) { const w = el("div", "jg-warn"), b = el("button", "btn", "Coba lagi"); b.type = "button"; b.onclick = () => { b.disabled = true; jgCandidates(true); };
-          w.append(el("span", null, `${bad} pelanggan belum bisa dicek tiketnya${jg.total > JG_CHECK ? ` (${JG_CHECK} dari ${jg.total} dicek)` : ""}; mereka tetap ditampilkan.`), b); s2.append(w); }
-        if (!jg.cand.length) s2.append(el("p", "note", "Semua sudah ada tiketnya."));
-        if (sig.length) { s2.append(el("div", "jg-group", `Ada tanda gangguan · ${sig.length}`)); for (const c of sig) s2.append(jgCandRow(c)); }
-        else if (jg.cand.length) s2.append(el("p", "note", "Tidak ada yang menunjukkan tanda gangguan (tindakan Dock atau offline sekarang)."));
-        if (chat.length) { const d = el("details", "jg-fold"); d.append(el("summary", null, `Hanya chat · ${chat.length}`)); for (const c of chat) d.append(jgCandRow(c)); s2.append(d); }
+        if (bad) { const w = el("div", "jg-warn"), b = el("button", "btn", "Try again"); b.type = "button"; b.onclick = () => { b.disabled = true; jgCandidates(true); };
+          w.append(el("span", null, `${bad} customer${bad > 1 ? "s" : ""} whose tickets couldn't be checked${jg.total > JG_CHECK ? ` (${JG_CHECK} of ${jg.total} checked)` : ""}; they stay listed.`), b); s2.append(w); }
+        if (!jg.cand.length) s2.append(el("p", "note", "Everyone has a ticket."));
+        if (sig.length) { s2.append(el("div", "jg-group", `Signs of a disturbance · ${sig.length}`)); for (const c of sig) s2.append(jgCandRow(c)); }
+        else if (jg.cand.length) s2.append(el("p", "note", "Nobody shows signs of a disturbance (a Dock action, or offline now)."));
+        if (chat.length) { const d = el("details", "jg-fold"); d.append(el("summary", null, `Chat only · ${chat.length}`)); for (const c of chat) d.append(jgCandRow(c)); s2.append(d); }
       }
-      if (jg.hidden?.length) { const d = el("details", "jg-fold"); d.append(el("summary", null, `Disembunyikan hari ini · ${jg.hidden.length}`));
-        for (const c of jg.hidden) { const row = el("div", "jg-hidden"), b = el("button", "btn", "Tampilkan lagi"); b.type = "button"; b.onclick = () => jgUnhide(c); row.append(el("span", null, titleCase(c.r.nama || c.r.username)), b); d.append(row); }
+      if (jg.hidden?.length) { const d = el("details", "jg-fold"); d.append(el("summary", null, `Hidden today · ${jg.hidden.length}`));
+        for (const c of jg.hidden) { const row = el("div", "jg-hidden"), b = el("button", "btn", "Show again"); b.type = "button"; b.onclick = () => jgUnhide(c); row.append(el("span", null, titleCase(c.r.nama || c.r.username)), b); d.append(row); }
         s2.append(d); }
       out.push(s2);
       return out;
@@ -180,13 +180,13 @@
       const b = el("button", "item rise"); b.type = "button"; b.style.setProperty("--i", String(i));
       const w = jg.wa || [], m = w.length ? jgMin(w[0].at) : 0, sig = (jg.cand || []).filter((c) => c.sig).length;
       b.append(el("span", `jg-dot ${w.length ? jgLevel(m) : sig ? "warn" : jg.wa ? "clear" : "wait"}`), el("span", "t", "Jam jaga"),
-        el("span", "r", jg.wa ? (w.length ? `${w.length} chat · ${jgLeft(m)}` : "chat beres") + (jg.cand ? ` · ${sig} tanpa tiket` : "") : "WA + tiket"),
-        el("span", "s", `Chat menunggu balasan (batas ${JG_LIMIT} mnt) dan gangguan hari ini yang belum ada tiketnya`));
+        el("span", "r", jg.wa ? (w.length ? `${w.length} chat · ${jgLeft(m)}` : "chats done") + (jg.cand ? ` · ${sig} no ticket` : "") : "WA + tickets"),
+        el("span", "s", `Chats waiting for a reply (limit ${JG_LIMIT} min) and today's disturbances without a ticket`));
       b.onclick = () => { view.mode = "jaga"; view.card = null; drawBody(); jgCandidates(); };
       return b;
     }
     setTimeout(jgWa, 8000); setInterval(jgWa, 60000);
-    setTimeout(() => jgCandidates(), 20000); setInterval(() => { if (!document.hidden) jgCandidates(); }, 5 * 60000); // the pill's "tanpa tiket" count
+    setTimeout(() => jgCandidates(), 20000); setInterval(() => { if (!document.hidden) jgCandidates(); }, 5 * 60000); // the pill's "no ticket" count
     setInterval(jgPill, 30000); addEventListener("resize", jgPill); // the time left ticks between readings
     { const css = document.createElement("style"); css.id = "erp-jg"; css.textContent = `
       .jg-pill { position: fixed; z-index: 2147483001; height: 34px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 17px; cursor: pointer;

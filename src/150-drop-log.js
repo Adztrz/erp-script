@@ -47,13 +47,13 @@
     function radarView() {
       if (view.nas) return [routerView(view.nas)];
       if (view.topoEdit) return [topoEditor(() => { view.topoEdit = false; drawBody(); })];
-      const out = [], head = el("div", "rhead"), e = el("div", "eyebrow"); e.style.margin = "10px 6px 6px"; e.append("Radar gangguan");
-      const tools = el("div", "tools"), again = el("button", "btn", "Cek sekarang"); again.type = "button";
-      again.onclick = async () => { again.disabled = true; again.textContent = "Mengecek…"; await radarTick(true); drawBody(); };
+      const out = [], head = el("div", "rhead"), e = el("div", "eyebrow"); e.style.margin = "10px 6px 6px"; e.append("Outage radar");
+      const tools = el("div", "tools"), again = el("button", "btn", "Check now"); again.type = "button";
+      again.onclick = async () => { again.disabled = true; again.textContent = "Checking…"; await radarTick(true); drawBody(); };
       const mapBtn = el("button", "btn", topology().names.size ? "Topology" : "Add topology"); mapBtn.type = "button"; mapBtn.title = "The links between routers, so an outage is traced to where it starts";
       mapBtn.onclick = () => { view.topoEdit = true; drawBody(); };
-      tools.append(radar?.at ? `dicek ${ago(radar.at)}` : "", mapBtn, again); head.append(e, tools);
-      const back = el("button", "back", "← Kembali"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
+      tools.append(radar?.at ? `checked ${ago(radar.at)}` : "", mapBtn, again); head.append(e, tools);
+      const back = el("button", "back", "← Back"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
       out.push(head, back);
       if (radarOff) { out.push(el("p", "note late", radarOff)); if (!radar) return out; }
       if (!radar) { out.push(el("p", "note ld", "Reading the routers…")); radarTick(true); return out; }
@@ -193,9 +193,9 @@
     function radarItem(i) {
       const b = el("button", "item rise"); b.type = "button"; b.style.setProperty("--i", String(i));
       const a = radar?.alerts ?? [];
-      b.append(el("span", `dot ${a.some((x) => x.level === "down") ? "down" : a.length ? "drop" : radar && !radar.learning ? "ok" : ""}`), el("span", "t", "Radar gangguan"),
-        el("span", "r", a.length ? `${a.length} peringatan` : radar?.learning ? "belajar" : radar ? "semua normal" : ""),
-        el("span", "s", a.length ? a.map((x) => `${x.name} ${x.level === "down" ? "down" : x.level === "nofeed" ? "no data" : `−${x.gap}`}`).join(" · ") : "Router dibanding biasanya; siapa yang mati, per desa dan di peta"));
+      b.append(el("span", `dot ${a.some((x) => x.level === "down") ? "down" : a.length ? "drop" : radar && !radar.learning ? "ok" : ""}`), el("span", "t", "Outage radar"),
+        el("span", "r", a.length ? `${a.length} alert${a.length > 1 ? "s" : ""}` : radar?.learning ? "learning" : radar ? "all normal" : ""),
+        el("span", "s", a.length ? a.map((x) => `${x.name} ${x.level === "down" ? "down" : x.level === "nofeed" ? "no data" : `−${x.gap}`}`).join(" · ") : "Routers against their usual level; who's offline, by village and on a map"));
       b.onclick = () => { view.mode = "radar"; view.nas = null; view.card = null; drawBody(); }; return b;
     }
 

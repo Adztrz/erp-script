@@ -16,9 +16,9 @@
       return `${hhmm(inc.start)} ${what}.${notes.length ? ` ${notes.join("; ")}.` : ""} ${inc.state === "open" ? "Masih berlangsung." : `Pulih ${hhmm(inc.end)} (${lama(inc.end - inc.start)}).`}`;
     }
     function journalView() {
-      const out = [], head = el("div", "rhead"), e = el("div", "eyebrow"); e.style.margin = "10px 6px 6px"; e.append("Jurnal piket");
+      const out = [], head = el("div", "rhead"), e = el("div", "eyebrow"); e.style.margin = "10px 6px 6px"; e.append("Shift journal");
       const erp = el("a", "btn", "Jurnal Piket ↗"); erp.href = "/noc-dashboard/jurnal-piket"; const tools = el("div", "tools"); tools.append(erp); head.append(e, tools);
-      const back = el("button", "back", "← Kembali"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
+      const back = el("button", "back", "← Back"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
       out.push(head, back);
       if (!jp || Date.now() - jp.at > 5 * 60000) { out.push(el("p", "note ld", "Reading the journal's current shift…")); Promise.all([jpLoad(), incList(), idbGet("shiftlog").then((l) => (view.jpLog = l || []))]).then(() => view.mode === "journal" && drawBody()); return out; }
       if (jp.err) { out.push(el("p", "note late", `The journal didn't answer: ${jp.err}`)); return out; }
@@ -64,6 +64,6 @@
     }
     function journalItem(i) {
       const b = el("button", "item rise"); b.type = "button"; b.style.setProperty("--i", String(i));
-      b.append(svg("M6 3h10l3 3v15H6zM9 8h7M9 12h7M9 16h4"), el("span", "t", "Jurnal piket"), el("span", "r", ""), el("span", "s", "Insiden dan tindakan shift ini, disusun untuk jurnal NOC"));
+      b.append(svg("M6 3h10l3 3v15H6zM9 8h7M9 12h7M9 16h4"), el("span", "t", "Shift journal"), el("span", "r", ""), el("span", "s", "This shift's incidents and actions, drafted for the NOC journal"));
       b.onclick = () => { view.mode = "journal"; view.card = null; jp = null; drawBody(); }; return b;
     }

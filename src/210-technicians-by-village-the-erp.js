@@ -76,16 +76,16 @@
       const box = el("div", "techs rise"); box.style.setProperty("--i", "2");
       const near = el("div", "nearest"); nearestTech(r, near);
       const fill = () => {
-        const head = el("div", "eyebrow"); head.style.margin = "0 0 6px"; head.append("Teknisi", el("b", null, r.desa ? ` · ${titleCase(r.desa)}` : ""));
+        const head = el("div", "eyebrow"); head.style.margin = "0 0 6px"; head.append("Technicians", el("b", null, r.desa ? ` · ${titleCase(r.desa)}` : ""));
         const { teams, how } = guessTeams(r);
-        if (!teams.length) return box.replaceChildren(head, el("p", "note warn", r.desa ? `Belum ada tim untuk ${titleCase(r.desa)}, dan tidak ada yang dekat sebagai acuan (HRD → Pemetaan Wilayah Teknisi).` : "Desa atau lokasi belum tercatat, jadi tidak ada tim yang cocok."));
+        if (!teams.length) return box.replaceChildren(head, el("p", "note warn", r.desa ? `No team covers ${titleCase(r.desa)} yet, and nothing nearby to go by (HRD → Pemetaan Wilayah Teknisi).` : "No village or location on file, so no team can be matched."));
         const rows = teams.map((t) => { const row = el("div", "team"), kind = teamKind(t.name);
-          const names = t.members.map((m) => (m.lead ? `${titleCase(m.n)} (ketua)` : titleCase(m.n))).join(", ");
-          row.append(el("span", `tag k-${kind}`, /* not "field": that is the input style */ { field: "Lapangan", area: "Kepala area", backbone: "Backbone", office: "Kantor" }[kind]), el("b", null, t.name === "Tanpa tim" ? "Ditempatkan perorangan (tanpa tim)" : t.name), el("span", "sub", names || "tanpa anggota"));
+          const names = t.members.map((m) => (m.lead ? `${titleCase(m.n)} (lead)` : titleCase(m.n))).join(", ");
+          row.append(el("span", `tag k-${kind}`, /* not "field": that is the input style */ { field: "Field", area: "Area head", backbone: "Backbone", office: "Office" }[kind]), el("b", null, t.name === "Tanpa tim" ? "Placed individually (no team)" : t.name), el("span", "sub", names || "no members"));
           return row; });
         box.replaceChildren(head, ...(how ? [el("p", "note warn", how)] : []), ...rows, near);
       };
-      if (techMap) fill(); else { box.append(el("p", "note ld", "Mencari teknisi area ini…")); techIndex().then(fill).catch((e) => box.replaceChildren(el("p", "note late", `Peta teknisi tidak terbaca: ${e.message}`))); }
+      if (techMap) fill(); else { box.append(el("p", "note ld", "Finding this area's technicians…")); techIndex().then(fill).catch((e) => box.replaceChildren(el("p", "note late", `Technician map not read: ${e.message}`))); }
       return box;
     }
 

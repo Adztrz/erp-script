@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.54.1
+// @version      3.55.0
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -2296,7 +2296,7 @@
     function mount() {
       if (fab?.isConnected) return;
       if (!document.getElementById("erp-dock-css")) { const s = el("style"); s.id = "erp-dock-css"; s.textContent = css; document.head.append(s); }
-      fab = el("button", "erp-dock-fab"); fab.type = "button"; fab.title = "Dock (Alt+K)"; fab.setAttribute("aria-label", "Buka Dock"); fab.setAttribute("aria-expanded", "false");
+      fab = el("button", "erp-dock-fab"); fab.type = "button"; fab.title = "Dock (Alt+K)"; fab.setAttribute("aria-label", "Open the Dock"); fab.setAttribute("aria-expanded", "false");
       const mark = svg(ICON.rook, "open"); mark.setAttribute("fill", "currentColor"); mark.setAttribute("stroke", "none"); // the rook, cracked in two
       fab.append(mark, svg(ICON.x, "x")); fab.onclick = () => (panel ? close() : open());
       document.body.append(fab); place();
@@ -2327,11 +2327,11 @@
       if (calm()) p.remove(); else { p.classList.add("out"); setTimeout(() => p.remove(), 230); }
     }
     const remember = (r) => { const list = ls.get(RECENT, []).filter((u) => u !== r.username); list.unshift(r.username); ls.set(RECENT, list.slice(0, 8)); };
-    const copy = (text, btn) => { navigator.clipboard?.writeText(text).then(() => { const t = btn.textContent; btn.textContent = "Tersalin"; setTimeout(() => (btn.textContent = t), 1200); }).catch(() => {}); };
+    const copy = (text, btn) => { navigator.clipboard?.writeText(text).then(() => { const t = btn.textContent; btn.textContent = "Copied"; setTimeout(() => (btn.textContent = t), 1200); }).catch(() => {}); };
     const wa = (phone) => { let d = String(phone ?? "").replace(/\D/g, ""); if (d.startsWith("0")) d = "62" + d.slice(1); return d.length >= 9 ? `https://wa.me/${d}` : null; };
-    // one way to write a length of time everywhere in the Dock: mnt under an hour, jam under two days, then hari
-    const durText = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} mnt` : m < 48 * 60 ? `${Math.round(m / 60)} jam` : `${Math.round(m / 1440)} hari`; };
-    const ago = (t) => (Date.now() - t < 60000 ? "baru saja" : `${durText(Date.now() - t)} lalu`);
+    // one way to write a length of time everywhere in the Dock: min under an hour, h under two days, then days
+    const durText = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
+    const ago = (t) => (Date.now() - t < 60000 ? "just now" : `${durText(Date.now() - t)} ago`);
     const k = (n) => (n >= 10000 ? `${(n / 1000).toFixed(1).replace(".", ",")}k` : n.toLocaleString("id-ID"));
 
     function custItem(r, i) {
@@ -2343,14 +2343,14 @@
     }
     function toolItem(i) {
       const b = el("button", "item rise"); b.type = "button"; b.style.setProperty("--i", String(i));
-      b.append(svg("M9 11l3 3 8-8M4 6h5M4 12h3M4 18h9"), el("span", "t", "Bulk Lunas"), el("span", "r", "tempel daftar"), el("span", "s", "Tempel username, cek bulan yang belum bayar, tandai lunas"));
+      b.append(svg("M9 11l3 3 8-8M4 6h5M4 12h3M4 18h9"), el("span", "t", "Bulk Lunas"), el("span", "r", "paste a list"), el("span", "s", "Paste usernames, check each one's unpaid months, mark them paid"));
       b.onclick = () => openBulk(); return b;
     }
     // the SPK tools (Bulk SPK on Planning, the Review queue on Approvals) from anywhere: opens the page first when needed,
     // then the tool once the page has loaded
     const SPK_TOOLS = {
-      bulk: ["Bulk SPK", "/planning", "Buat SPK dari pesan yang ditempel atau manual: rute, jumlah per teknisi, tiang", "M4 4h16v6H4zM4 14h7v6H4zM15 14h5v6h-5z", () => bulkSpkToggle(), () => bulkSpkOpen(), () => !!fsDb()],
-      review: ["Antrian review", "/technical/approvals", "Periksa laporan yang menunggu dari keyboard, atau setujui yang dicentang", "M9 11l3 3 8-8M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9", () => reviewToggle(), () => reviewOpen(), () => document.querySelectorAll("main table tbody > tr").length > 0 && !!pageState().reps],
+      bulk: ["Bulk SPK", "/planning", "Make SPKs from a pasted message or by hand: routes, a number per technician, poles", "M4 4h16v6H4zM4 14h7v6H4zM15 14h5v6h-5z", () => bulkSpkToggle(), () => bulkSpkOpen(), () => !!fsDb()],
+      review: ["Review queue", "/technical/approvals", "Go through waiting reports from the keyboard, or approve the ones you tick", "M9 11l3 3 8-8M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9", () => reviewToggle(), () => reviewOpen(), () => document.querySelectorAll("main table tbody > tr").length > 0 && !!pageState().reps],
     };
     function spkToolItem(i, key) {
       const [t, path, sub, icon, toggle, isOpen] = SPK_TOOLS[key], b = el("button", "item rise"); b.type = "button"; b.style.setProperty("--i", String(i));
@@ -2789,7 +2789,7 @@
       if (bulk.el) return bulk.el;
       const wrap = el("div", "bulk");
       const head = el("div", "head"), e = el("div", "eyebrow"); e.append("Bulk Lunas");
-      const back = el("button", "back", "← Kembali"); back.type = "button"; back.onclick = () => { view.mode = null; drawBody(); panel.querySelector("input")?.focus(); };
+      const back = el("button", "back", "← Back"); back.type = "button"; back.onclick = () => { view.mode = null; drawBody(); panel.querySelector("input")?.focus(); };
       head.append(e, back);
       const ta = el("textarea", "field"); ta.placeholder = "Paste usernames, names with their village, or a WhatsApp chat"; ta.setAttribute("aria-label", "Usernames"); ta.spellcheck = false;
       ta.onpaste = () => setTimeout(() => find(), 0);
@@ -3196,13 +3196,13 @@
     function radarView() {
       if (view.nas) return [routerView(view.nas)];
       if (view.topoEdit) return [topoEditor(() => { view.topoEdit = false; drawBody(); })];
-      const out = [], head = el("div", "rhead"), e = el("div", "eyebrow"); e.style.margin = "10px 6px 6px"; e.append("Radar gangguan");
-      const tools = el("div", "tools"), again = el("button", "btn", "Cek sekarang"); again.type = "button";
-      again.onclick = async () => { again.disabled = true; again.textContent = "Mengecek…"; await radarTick(true); drawBody(); };
+      const out = [], head = el("div", "rhead"), e = el("div", "eyebrow"); e.style.margin = "10px 6px 6px"; e.append("Outage radar");
+      const tools = el("div", "tools"), again = el("button", "btn", "Check now"); again.type = "button";
+      again.onclick = async () => { again.disabled = true; again.textContent = "Checking…"; await radarTick(true); drawBody(); };
       const mapBtn = el("button", "btn", topology().names.size ? "Topology" : "Add topology"); mapBtn.type = "button"; mapBtn.title = "The links between routers, so an outage is traced to where it starts";
       mapBtn.onclick = () => { view.topoEdit = true; drawBody(); };
-      tools.append(radar?.at ? `dicek ${ago(radar.at)}` : "", mapBtn, again); head.append(e, tools);
-      const back = el("button", "back", "← Kembali"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
+      tools.append(radar?.at ? `checked ${ago(radar.at)}` : "", mapBtn, again); head.append(e, tools);
+      const back = el("button", "back", "← Back"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
       out.push(head, back);
       if (radarOff) { out.push(el("p", "note late", radarOff)); if (!radar) return out; }
       if (!radar) { out.push(el("p", "note ld", "Reading the routers…")); radarTick(true); return out; }
@@ -3342,9 +3342,9 @@
     function radarItem(i) {
       const b = el("button", "item rise"); b.type = "button"; b.style.setProperty("--i", String(i));
       const a = radar?.alerts ?? [];
-      b.append(el("span", `dot ${a.some((x) => x.level === "down") ? "down" : a.length ? "drop" : radar && !radar.learning ? "ok" : ""}`), el("span", "t", "Radar gangguan"),
-        el("span", "r", a.length ? `${a.length} peringatan` : radar?.learning ? "belajar" : radar ? "semua normal" : ""),
-        el("span", "s", a.length ? a.map((x) => `${x.name} ${x.level === "down" ? "down" : x.level === "nofeed" ? "no data" : `−${x.gap}`}`).join(" · ") : "Router dibanding biasanya; siapa yang mati, per desa dan di peta"));
+      b.append(el("span", `dot ${a.some((x) => x.level === "down") ? "down" : a.length ? "drop" : radar && !radar.learning ? "ok" : ""}`), el("span", "t", "Outage radar"),
+        el("span", "r", a.length ? `${a.length} alert${a.length > 1 ? "s" : ""}` : radar?.learning ? "learning" : radar ? "all normal" : ""),
+        el("span", "s", a.length ? a.map((x) => `${x.name} ${x.level === "down" ? "down" : x.level === "nofeed" ? "no data" : `−${x.gap}`}`).join(" · ") : "Routers against their usual level; who's offline, by village and on a map"));
       b.onclick = () => { view.mode = "radar"; view.nas = null; view.card = null; drawBody(); }; return b;
     }
 
@@ -3443,7 +3443,7 @@
     // one incident: what, since when, the timeline, notes, and the tools for it (cause & dispatch, report, map)
     function incidentView(id) {
       const inc = (incidents || []).find((x) => x.id === id), wrap = el("div", "card");
-      const back = el("button", "back", "← Kembali"); back.type = "button"; back.onclick = () => { view.mode = null; view.inc = null; drawBody(); }; wrap.append(back);
+      const back = el("button", "back", "← Back"); back.type = "button"; back.onclick = () => { view.mode = null; view.inc = null; drawBody(); }; wrap.append(back);
       if (!inc) { wrap.append(el("p", "note", "This incident isn't kept any more.")); return wrap; }
       // who's down comes from the drop log, which another tab may have read: take its newest copy (once a minute)
       if (Date.now() - (view.incDropsRead || 0) > 60000) { view.incDropsRead = Date.now(); idbGet("drops").then((d) => { if (d && d.at !== drops?.at) { drops = d; if (view.mode === "incident") drawBody(); } }); }
@@ -3497,9 +3497,9 @@
       return `${hhmm(inc.start)} ${what}.${notes.length ? ` ${notes.join("; ")}.` : ""} ${inc.state === "open" ? "Masih berlangsung." : `Pulih ${hhmm(inc.end)} (${lama(inc.end - inc.start)}).`}`;
     }
     function journalView() {
-      const out = [], head = el("div", "rhead"), e = el("div", "eyebrow"); e.style.margin = "10px 6px 6px"; e.append("Jurnal piket");
+      const out = [], head = el("div", "rhead"), e = el("div", "eyebrow"); e.style.margin = "10px 6px 6px"; e.append("Shift journal");
       const erp = el("a", "btn", "Jurnal Piket ↗"); erp.href = "/noc-dashboard/jurnal-piket"; const tools = el("div", "tools"); tools.append(erp); head.append(e, tools);
-      const back = el("button", "back", "← Kembali"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
+      const back = el("button", "back", "← Back"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
       out.push(head, back);
       if (!jp || Date.now() - jp.at > 5 * 60000) { out.push(el("p", "note ld", "Reading the journal's current shift…")); Promise.all([jpLoad(), incList(), idbGet("shiftlog").then((l) => (view.jpLog = l || []))]).then(() => view.mode === "journal" && drawBody()); return out; }
       if (jp.err) { out.push(el("p", "note late", `The journal didn't answer: ${jp.err}`)); return out; }
@@ -3545,7 +3545,7 @@
     }
     function journalItem(i) {
       const b = el("button", "item rise"); b.type = "button"; b.style.setProperty("--i", String(i));
-      b.append(svg("M6 3h10l3 3v15H6zM9 8h7M9 12h7M9 16h4"), el("span", "t", "Jurnal piket"), el("span", "r", ""), el("span", "s", "Insiden dan tindakan shift ini, disusun untuk jurnal NOC"));
+      b.append(svg("M6 3h10l3 3v15H6zM9 8h7M9 12h7M9 16h4"), el("span", "t", "Shift journal"), el("span", "r", ""), el("span", "s", "This shift's incidents and actions, drafted for the NOC journal"));
       b.onclick = () => { view.mode = "journal"; view.card = null; jp = null; drawBody(); }; return b;
     }
     // ---- Outage history: where and when the outages keep happening ----
@@ -3579,11 +3579,11 @@
       return { events: events.filter((e) => e.end > since), map };
     }
     function historyView() {
-      const out = [], head = el("div", "rhead"), eb = el("div", "eyebrow"); eb.style.margin = "10px 6px 6px"; eb.append("Riwayat gangguan");
+      const out = [], head = el("div", "rhead"), eb = el("div", "eyebrow"); eb.style.margin = "10px 6px 6px"; eb.append("Outage history");
       const days = view.histDays || 30, seg = el("div", "tools");
-      for (const d of [7, 30, 90]) { const b = el("button", `btn${d === days ? " primary" : ""}`, `${d} hari`); b.type = "button"; b.onclick = () => { view.histDays = d; drawBody(); }; seg.append(b); }
+      for (const d of [7, 30, 90]) { const b = el("button", `btn${d === days ? " primary" : ""}`, `${d} days`); b.type = "button"; b.onclick = () => { view.histDays = d; drawBody(); }; seg.append(b); }
       head.append(eb, seg);
-      const back = el("button", "back", "← Kembali"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
+      const back = el("button", "back", "← Back"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
       out.push(head, back);
       if (!incidents) { out.push(el("p", "note ld", "Reading the incident log…")); incList().then(() => view.mode === "history" && drawBody()); return out; }
       const since = Date.now() - days * 86400000, { events, map } = histEvents(incidents, since);
@@ -3632,7 +3632,7 @@
     }
     function historyItem(i) {
       const b = el("button", "item rise"); b.type = "button"; b.style.setProperty("--i", String(i));
-      b.append(svg("M12 7v5l3 2M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4"), el("span", "t", "Riwayat gangguan"), el("span", "r", ""), el("span", "s", "Di mana dan kapan gangguan berulang, ditelusuri dengan peta jaringan"));
+      b.append(svg("M12 7v5l3 2M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4"), el("span", "t", "Outage history"), el("span", "r", ""), el("span", "s", "Where and when outages keep happening, traced with the network map"));
       b.onclick = () => { view.mode = "history"; view.card = null; drawBody(); }; return b;
     }
     // ---- Modems: any ONT by its SN, its OLT port and signal, and remote work on it ----
@@ -4135,7 +4135,7 @@
       const tools = el("div", "tools"), again = el("button", "btn", ontsLoading ? "Reading…" : "Read the OLTs again"); again.type = "button"; again.disabled = !!ontsLoading;
       again.onclick = () => { refreshOnts().then(() => drawBody()).catch(() => drawBody()); drawBody(); };
       tools.append(onts ? `OLT lists ${when(onts.at)}` : "", again); head.append(e, tools); out.push(head);
-      const back = el("button", "back", "← Kembali"); back.type = "button"; back.style.marginLeft = "6px";
+      const back = el("button", "back", "← Back"); back.type = "button"; back.style.marginLeft = "6px";
       back.onclick = () => { if (view.pon) { view.pon = null; if (view.from) { view.mode = view.from; view.from = null; } } else view.mode = null; drawBody(); };
       out.push(back);
     }
@@ -4292,16 +4292,16 @@
       const box = el("div", "techs rise"); box.style.setProperty("--i", "2");
       const near = el("div", "nearest"); nearestTech(r, near);
       const fill = () => {
-        const head = el("div", "eyebrow"); head.style.margin = "0 0 6px"; head.append("Teknisi", el("b", null, r.desa ? ` · ${titleCase(r.desa)}` : ""));
+        const head = el("div", "eyebrow"); head.style.margin = "0 0 6px"; head.append("Technicians", el("b", null, r.desa ? ` · ${titleCase(r.desa)}` : ""));
         const { teams, how } = guessTeams(r);
-        if (!teams.length) return box.replaceChildren(head, el("p", "note warn", r.desa ? `Belum ada tim untuk ${titleCase(r.desa)}, dan tidak ada yang dekat sebagai acuan (HRD → Pemetaan Wilayah Teknisi).` : "Desa atau lokasi belum tercatat, jadi tidak ada tim yang cocok."));
+        if (!teams.length) return box.replaceChildren(head, el("p", "note warn", r.desa ? `No team covers ${titleCase(r.desa)} yet, and nothing nearby to go by (HRD → Pemetaan Wilayah Teknisi).` : "No village or location on file, so no team can be matched."));
         const rows = teams.map((t) => { const row = el("div", "team"), kind = teamKind(t.name);
-          const names = t.members.map((m) => (m.lead ? `${titleCase(m.n)} (ketua)` : titleCase(m.n))).join(", ");
-          row.append(el("span", `tag k-${kind}`, /* not "field": that is the input style */ { field: "Lapangan", area: "Kepala area", backbone: "Backbone", office: "Kantor" }[kind]), el("b", null, t.name === "Tanpa tim" ? "Ditempatkan perorangan (tanpa tim)" : t.name), el("span", "sub", names || "tanpa anggota"));
+          const names = t.members.map((m) => (m.lead ? `${titleCase(m.n)} (lead)` : titleCase(m.n))).join(", ");
+          row.append(el("span", `tag k-${kind}`, /* not "field": that is the input style */ { field: "Field", area: "Area head", backbone: "Backbone", office: "Office" }[kind]), el("b", null, t.name === "Tanpa tim" ? "Placed individually (no team)" : t.name), el("span", "sub", names || "no members"));
           return row; });
         box.replaceChildren(head, ...(how ? [el("p", "note warn", how)] : []), ...rows, near);
       };
-      if (techMap) fill(); else { box.append(el("p", "note ld", "Mencari teknisi area ini…")); techIndex().then(fill).catch((e) => box.replaceChildren(el("p", "note late", `Peta teknisi tidak terbaca: ${e.message}`))); }
+      if (techMap) fill(); else { box.append(el("p", "note ld", "Finding this area's technicians…")); techIndex().then(fill).catch((e) => box.replaceChildren(el("p", "note late", `Technician map not read: ${e.message}`))); }
       return box;
     }
 
@@ -4691,7 +4691,7 @@
       return t.status === "Terbuka" && h > 24 ? Math.floor(h) : t.status === "Sedang Diproses" && h > 48 ? Math.floor(h) : null; };
     // hours left before an open ticket goes past the SLA (negative: how long past it); null for a closed one
     const ntDue = (t) => !NT_ACTIVE.test(t.status) ? null : (t.status === "Terbuka" ? 24 : 48) - (Date.now() - (t.up || t.cr)) / 3600000;
-    const ntDueText = (d) => `${d < 0 ? "lewat" : "sisa"} ${durText(Math.max(60000, Math.abs(d) * 3600000))}`;
+    const ntDueText = (d) => `${durText(Math.max(60000, Math.abs(d) * 3600000))} ${d < 0 ? "over" : "left"}`;
     function ntLoad(force) {
       if (!force && ntData && Date.now() - ntData.at < 55000) return Promise.resolve(ntData);
       // the newest 500 (for Terselesaikan / Semua) and every open one however old (where= twice is an AND)
@@ -4712,32 +4712,32 @@
       if (!ap || Date.now() - ap.at > 5 * 60000) { if (!ntAutoBusy) ntAutoRound(); }
       const box = el("details", "note nt-auto"); box.open = !!ntState.autoOpen; box.ontoggle = () => { ntState.autoOpen = box.open; };
       const n = ap?.list.length || 0;
-      box.append(el("summary", null, `Auto-close: ${on ? "nyala" : "mati"}${n ? ` · ${on ? "ditutup di putaran berikut" : "akan ditutup bila nyala"}: ${n}` : ""}${done.length ? ` · 24 jam terakhir: ${done.length}` : ""}`));
-      box.append(el("p", null, "Tiap 5 menit, tiket \"internet mati / offline\" yang masih terbuka ditutup begitu pelanggannya online lagi 15 menit (login sesudah laporan, masih tersambung). Tiket internet lambat dan lainnya tetap terbuka; tiket yang ditahan (Tahan Auto-Close) tidak disentuh. Berjalan dari browser ini, dengan akun Anda."));
-      if (on) { const b = el("button", "btn", "Matikan Auto-close"); b.type = "button"; b.onclick = () => { ls.set(NT_AUTO, false); drawBody(); }; box.append(b); }
+      box.append(el("summary", null, `Auto-close: ${on ? "on" : "off"}${n ? ` · ${on ? "closing next round" : "would close if on"}: ${n}` : ""}${done.length ? ` · last 24 h: ${done.length}` : ""}`));
+      box.append(el("p", null, "Every 5 minutes, an open \"internet mati / offline\" ticket is closed once its customer has been back online for 15 minutes (logged in after the report, still on now). Slow-internet and other tickets stay open; a ticket on hold (Tahan Auto-Close) is left alone. It runs from this browser, as you."));
+      if (on) { const b = el("button", "btn", "Turn Auto-close off"); b.type = "button"; b.onclick = () => { ls.set(NT_AUTO, false); drawBody(); }; box.append(b); }
       else { ntState.autoArm ||= { armed: 0 };
-        const b = armButton(ntState.autoArm, "Nyalakan Auto-close", "Klik lagi: tiket ditutup otomatis dari browser ini", () => { ntState.autoArm.armed = 0; ls.set(NT_AUTO, true); drawBody(); }, () => drawBody(), "ntauto", true);
+        const b = armButton(ntState.autoArm, "Turn Auto-close on", "Click again: tickets get closed automatically from this browser", () => { ntState.autoArm.armed = 0; ls.set(NT_AUTO, true); drawBody(); }, () => drawBody(), "ntauto", true);
         b.classList.remove("wide"); box.append(b); }
-      if (n) { box.append(el("div", "eyebrow", on ? "Ditutup di putaran berikut" : "Akan ditutup bila nyala")); for (const x of ap.list) box.append(el("div", null, `${x.tid} · ${x.name} · ${x.why}`)); }
-      if (done.length) { box.append(el("div", "eyebrow", "Ditutup otomatis, 24 jam terakhir")); for (const x of done.slice(0, 30)) box.append(el("div", null, `${hhmm(x.at)} · ${x.tid} · ${x.name} · ${x.why}`)); }
+      if (n) { box.append(el("div", "eyebrow", on ? "Closing next round" : "Would close if on")); for (const x of ap.list) box.append(el("div", null, `${x.tid} · ${x.name} · ${x.why}`)); }
+      if (done.length) { box.append(el("div", "eyebrow", "Auto-closed, last 24 hours")); for (const x of done.slice(0, 30)) box.append(el("div", null, `${hhmm(x.at)} · ${x.tid} · ${x.name} · ${x.why}`)); }
       return box;
     }
     function ntView() {
       const out = [], head = el("div", "rhead"), e = el("div", "eyebrow"); e.style.margin = "10px 6px 6px"; e.append("Tiket NOC");
       const calm = ntState.calm; ntState.calm = false; ntState.sig = ntSig();
       const tools = el("div", "tools"), erp = el("a", "btn", "Tiket ↗"); erp.href = "/tickets";
-      const again = el("button", "btn", ntLoading ? "Membaca…" : "Muat ulang"); again.type = "button"; again.onclick = () => { ntLoad(true).then(() => view.mode === "tickets" && drawBody()); drawBody(); };
-      const nu = el("button", "btn", "Tiket baru"); nu.type = "button"; nu.title = "Formulir Buat Tiket ERP"; nu.onclick = () => openTicket(null);
+      const again = el("button", "btn", ntLoading ? "Reading…" : "Refresh"); again.type = "button"; again.onclick = () => { ntLoad(true).then(() => view.mode === "tickets" && drawBody()); drawBody(); };
+      const nu = el("button", "btn", "New ticket"); nu.type = "button"; nu.title = "The ERP's Buat Tiket form"; nu.onclick = () => openTicket(null);
       tools.append(nu, again, erp); head.append(e, tools);
-      const back = el("button", "back", "← Kembali"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
+      const back = el("button", "back", "← Back"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
       out.push(head, back);
       if (ntState.msg) { out.push(el("p", `note ${ntState.msg.bad ? "late" : ""}`, ntState.msg.text)); }
       if (!ntLive() && !ntLiveAsked) { ntLiveAsked = true; Promise.all([liveSessions(), data()]).then(ntRedraw).catch(() => {}).finally(() => { ntLiveAsked = false; }); }
-      if (!ntData) { out.push(el("p", "note ld", "Membaca tiket Tim NOC…")); ntLoad().then(ntRedraw); return out; }
-      if (ntData.err) out.push(el("p", "note late", `ERP tidak menjawab: ${ntData.err}`));
+      if (!ntData) { out.push(el("p", "note ld", "Reading Tim NOC's tickets…")); ntLoad().then(ntRedraw); return out; }
+      if (ntData.err) out.push(el("p", "note late", `The ERP didn't answer: ${ntData.err}`));
       const all = ntData.list, active = all.filter((t) => NT_ACTIVE.test(t.status)), late = active.filter((t) => ntSla(t) !== null);
       const tabs = el("div", "seg rise"); tabs.style.margin = "4px 6px 8px";
-      for (const [k, label, n] of [["aktif", "Aktif", active.length], ["lewat", "Lewat SLA", late.length], ["selesai", "Terselesaikan", all.filter((t) => t.status === "Terselesaikan").length], ["semua", "Semua", all.length]]) {
+      for (const [k, label, n] of [["aktif", "Active", active.length], ["lewat", "Past SLA", late.length], ["selesai", "Resolved", all.filter((t) => t.status === "Terselesaikan").length], ["semua", "All", all.length]]) {
         const b = el("button", null, `${label} ${n}`); b.type = "button"; b.setAttribute("aria-pressed", String(ntState.tab === k));
         b.onclick = () => { ntState.tab = k; drawBody(); }; tabs.append(b); }
       out.push(tabs);
@@ -4748,12 +4748,12 @@
       // closest to it; the older backlog below them in the same order; closed ones newest first
       const bySla = ntState.tab === "aktif" || ntState.tab === "lewat", old = (t) => (t.cr < NT_KPI ? 1 : 0);
       list = bySla ? [...list].sort((a, b) => old(a) - old(b) || (ntDue(a) ?? 1e9) - (ntDue(b) ?? 1e9)) : [...list].sort((a, b) => b.cr - a.cr);
-      if (!list.length) out.push(el("p", "note", needle ? "Tidak ada tiket yang cocok." : ntState.tab === "aktif" ? "Tim NOC tidak punya tiket terbuka." : "Kosong."));
-      out.push(el("p", "note", `Semua tiket terbuka Tim NOC, dan 500 terbaru lainnya · dibaca ${ago(ntData.at)}`));
+      if (!list.length) out.push(el("p", "note", needle ? "No ticket matches." : ntState.tab === "aktif" ? "Tim NOC has no open tickets." : "Nothing here."));
+      out.push(el("p", "note", `Every open ticket of Tim NOC, and the newest 500 of the rest · read ${ago(ntData.at)}`));
       list.slice(0, 80).forEach((t, i, a) => {
-        if (bySla && old(t) && (i === 0 || !old(a[i - 1]))) out.push(el("p", "note nt-split", `Sebelum 1 Des, tidak dinilai KPI · ${list.filter(old).length}`));
+        if (bySla && old(t) && (i === 0 || !old(a[i - 1]))) out.push(el("p", "note nt-split", `Before 1 Dec, not scored by the KPI · ${list.filter(old).length}`));
         const w = ntItem(t, i); if (calm) w.classList.remove("rise"); out.push(w); });
-      if (list.length > 80) out.push(el("p", "note", `${list.length - 80} lagi: persempit dengan pencarian di atas.`));
+      if (list.length > 80) out.push(el("p", "note", `${list.length - 80} more: narrow it with the search above.`));
       out.push(ntAutoBox());
       return out;
     }
@@ -4783,19 +4783,19 @@
       const b = el("button", "item"); b.type = "button"; b.setAttribute("aria-expanded", String(open));
       const due = ntDue(t), problem = String(t.issue || "").split("\n")[0].trim().slice(0, 120) || t.category || "—";
       const name = el("span", "t", t.customerName || t.ticketId); name.title = t.customerName || t.ticketId;
-      const right = el("span", `r${due !== null && due < 0 ? " late" : ""}`, due !== null ? ntDueText(due) : `${t.status === "Terselesaikan" ? "selesai" : t.status} · ${ntAge(t.cr)}`);
-      right.title = due !== null ? `${t.status}, update terakhir ${ntAge(t.up || t.cr)} lalu (batas ${t.status === "Terbuka" ? 24 : 48} jam)` : `${t.ticketId}, dibuat ${ntAge(t.cr)} lalu`;
-      const sub = el("span", "s", `${back ? `Online lagi sejak ${ntWhen(back.start)} · ` : ""}${problem} · ${t.status}${t.priority ? ` · ${t.priority}` : ""}`); sub.title = String(t.issue || "");
+      const right = el("span", `r${due !== null && due < 0 ? " late" : ""}`, due !== null ? ntDueText(due) : `${t.status === "Terselesaikan" ? "resolved" : t.status} · ${ntAge(t.cr)}`);
+      right.title = due !== null ? `${t.status}, last update ${ntAge(t.up || t.cr)} ago (limit ${t.status === "Terbuka" ? 24 : 48} h)` : `${t.ticketId}, made ${ntAge(t.cr)} ago`;
+      const sub = el("span", "s", `${back ? `Back online since ${ntWhen(back.start)} · ` : ""}${problem} · ${t.status}${t.priority ? ` · ${t.priority}` : ""}`); sub.title = String(t.issue || "");
       b.append(el("span", `dot ${back || !NT_ACTIVE.test(t.status) ? "ok" : sla !== null ? "down" : "drop"}`), name, right, sub);
       b.onclick = () => { ntState.open = open ? null : t.id; drawBody(); }; wrap.append(b);
       if (!open) return wrap;
       const body = el("div"); body.style.padding = "0 12px 12px";
       const pre = el("div", "pw msg"); pre.textContent = t.issue || ""; body.append(pre);
       const dl = el("dl", "facts");
-      for (const [k, v] of [["Tiket", t.ticketId], ["Status", t.status], ["Kategori", t.category], ["Prioritas", t.priority], ["Dibuat", `${ntWhen(t.cr)} (${ntAge(t.cr)} lalu)`], ["Update terakhir", `${ntWhen(t.up)} (${ntAge(t.up)} lalu)`], ["Pelanggan", t.customerName], ["SPK", t.workOrderId]])
+      for (const [k, v] of [["Ticket", t.ticketId], ["Status", t.status], ["Category", t.category], ["Priority", t.priority], ["Made", `${ntWhen(t.cr)} (${ntAge(t.cr)} ago)`], ["Last update", `${ntWhen(t.up)} (${ntAge(t.up)} ago)`], ["Customer", t.customerName], ["SPK", t.workOrderId]])
         if (v) dl.append(el("dt", null, k), el("dd", null, String(v)));
       body.append(dl);
-      if (ntState.sum[t.id]) { const sb = el("div", "pw msg"); sb.textContent = ntState.sum[t.id]; const se = el("div", "eyebrow"); se.style.margin = "8px 0 4px"; se.append("Ringkasan AI"); body.append(se, sb); }
+      if (ntState.sum[t.id]) { const sb = el("div", "pw msg"); sb.textContent = ntState.sum[t.id]; const se = el("div", "eyebrow"); se.style.margin = "8px 0 4px"; se.append("AI summary"); body.append(se, sb); }
       if (ntState.run?.id === t.id) body.append(el("p", "note ld", ntState.run.text));
       else if (ntState.run) body.append(el("p", "note", `Wait: ${ntState.run.tid || "another ticket"} is being done first (${ntState.run.auto ? "auto-close" : "your last action"}). The buttons come back when it's finished.`));
       if (ntState.done[t.id]) body.append(el("p", `note ${ntState.done[t.id].bad ? "late" : ""}`, ntState.done[t.id].text));
@@ -4806,22 +4806,22 @@
         if (ntFrame) x.disabled = true;
         x.classList.remove("wide"); acts.append(x); };
       if (NT_ACTIVE.test(t.status) && t.workOrderId) {
-        act("tutup", "Sudah Normal (Tutup)", "Klik lagi: tutup, sudah normal", "tutup");
-        act("esk", "Eskalasi ke Teknisi", "Klik lagi: serahkan ke tim lapangan", "eskalasi", true);
-        const h = el("button", "btn", "Tahan / lepas Auto-Close"); h.type = "button"; h.title = "Saklar Tahan Auto-Close ERP untuk tiket ini"; h.onclick = () => ntRun(t, "tahan"); h.disabled = !!ntFrame; more.push(h);
+        act("tutup", "Sudah Normal (Tutup)", "Click again: close it as normal again", "tutup");
+        act("esk", "Eskalasi ke Teknisi", "Click again: hand it to the field team", "eskalasi", true);
+        const h = el("button", "btn", "Tahan / lepas Auto-Close"); h.type = "button"; h.title = "The ERP's Tahan Auto-Close switch for this ticket"; h.onclick = () => ntRun(t, "tahan"); h.disabled = !!ntFrame; more.push(h);
       }
       if (NT_ACTIVE.test(t.status) && !t.workOrderId) { // a WA ticket with no SPK: the ERP's "Sudah Normal" does nothing for it
         arm.nospk ||= { armed: 0 };
-        const x = armButton(arm.nospk, "Tutup (tanpa SPK)", "Klik lagi: tutup, seperti Sudah Normal di ERP", () => { arm.nospk.armed = 0; ntCloseNoSpk(t); }, () => drawBody(), `nt${t.id}nospk`);
-        x.classList.remove("wide"); x.title = "Tiket ini tanpa SPK, jadi tombol Sudah Normal (Tutup) di ERP tidak berpengaruh"; x.disabled = !!ntFrame; acts.append(x);
+        const x = armButton(arm.nospk, "Close (no SPK)", "Click again: close it, as the ERP's Sudah Normal does", () => { arm.nospk.armed = 0; ntCloseNoSpk(t); }, () => drawBody(), `nt${t.id}nospk`);
+        x.classList.remove("wide"); x.title = "This ticket has no SPK, so the ERP's Sudah Normal (Tutup) button does nothing for it"; x.disabled = !!ntFrame; acts.append(x);
       }
-      const ai = el("button", "btn", "Ringkasan AI"); ai.type = "button"; ai.title = "Buat Ringkasan ERP untuk tiket ini"; ai.disabled = !!ntFrame; ai.onclick = () => ntRun(t, "ringkasan"); more.push(ai);
-      const d = el("button", "btn", "Detail di ERP ↗"); d.type = "button"; d.title = "Jendela tiket ini di halaman Tiket"; d.onclick = () => ntGo(t, "lihat"); more.push(d);
+      const ai = el("button", "btn", "AI summary"); ai.type = "button"; ai.title = "The ERP's Buat Ringkasan for this ticket"; ai.disabled = !!ntFrame; ai.onclick = () => ntRun(t, "ringkasan"); more.push(ai);
+      const d = el("button", "btn", "Detail in ERP ↗"); d.type = "button"; d.title = "This ticket's window on the Tiket page"; d.onclick = () => ntGo(t, "lihat"); more.push(d);
       const c = customers?.find((r) => r.customerDocId && r.customerDocId === t.customerId);
-      if (c) { const cc = el("button", "btn", "Kartu pelanggan"); cc.type = "button"; cc.onclick = () => { view.mode = null; view.card = c; view.sel = 0; remember(c); draw(); }; acts.append(cc); }
+      if (c) { const cc = el("button", "btn", "Customer card"); cc.type = "button"; cc.onclick = () => { view.mode = null; view.card = c; view.sel = 0; remember(c); draw(); }; acts.append(cc); }
       const waNo = c?.phone || (/^62\d{8,}$/.test(String(t.customerId)) ? t.customerId : (String(t.customerName).match(/\b62\d{8,}\b/) || [])[0]);
-      if (waNo) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.title = "Chat WhatsApp pelanggan, di panel ini"; ch.onclick = () => chatWith(c?.nama || t.customerName, waNo, ch); acts.append(ch); }
-      const cp = el("button", "btn", "Salin"); cp.type = "button"; cp.onclick = () => copy(`${t.ticketId} · ${t.customerName}\n${t.issue}`, cp); more.push(cp);
+      if (waNo) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.title = "The customer's WhatsApp chat, in a panel here"; ch.onclick = () => chatWith(c?.nama || t.customerName, waNo, ch); acts.append(ch); }
+      const cp = el("button", "btn", "Copy"); cp.type = "button"; cp.onclick = () => copy(`${t.ticketId} · ${t.customerName}\n${t.issue}`, cp); more.push(cp);
       moreActs(acts, more, `nt${t.id}`);
       body.append(acts); wrap.append(body);
       if (!c && t.customerId && t.customerId !== "SYSTEM" && !customers) !ntCustAsked && (ntCustAsked = true) && data().then(ntRedraw).catch(() => {});
@@ -4840,7 +4840,7 @@
     function ntRun(t, what) {
       if (ntFrame) return Promise.resolve({ bad: true, text: "busy" });
       let settle; const result = new Promise((ok) => { settle = ok; });
-      const tid = t.ticketId, doing = { tutup: "Menutup, sudah normal", eskalasi: "Mengeskalasi ke tim lapangan", tahan: "Mengubah tahan auto-close", ringkasan: "Meminta ringkasan ke AI ERP" }[what];
+      const tid = t.ticketId, doing = { tutup: "Closing it as normal again", eskalasi: "Escalating it to the field team", tahan: "Switching the auto-close hold", ringkasan: "Asking the ERP's AI for a summary" }[what];
       ntState.msg = null; ntState.run = { id: t.id, tid, auto: !!ntAutoBusy, text: `${doing}: the ERP's Tiket page is opening in the background…` }; drawBody();
       const f = document.createElement("iframe"); f.name = "erp-dock-bg"; f.tabIndex = -1; f.setAttribute("aria-hidden", "true");
       f.style.cssText = "position:fixed;left:-3000px;top:0;width:1280px;height:800px;border:0;opacity:0;pointer-events:none";
@@ -4896,9 +4896,9 @@
     // a ticket with no SPK: the same fields the ERP's "Sudah Normal (Tutup)" writes on the ticket (status, resolvedAt,
     // resolvedBy, updatedAt), without the SPK half it has nothing to do with
     async function ntCloseNoSpk(t) {
-      ntState.msg = null; ntState.run = { id: t.id, tid: t.ticketId, auto: !!ntAutoBusy, text: "Menutup…" }; drawBody();
+      ntState.msg = null; ntState.run = { id: t.id, tid: t.ticketId, auto: !!ntAutoBusy, text: "Closing it…" }; drawBody();
       try {
-        const db = fsDb() || ls.get("erpDock.fsDb", null); if (!db) throw new Error("Firestore belum terbaca: buka halaman ERP mana saja dulu");
+        const db = fsDb() || ls.get("erpDock.fsDb", null); if (!db) throw new Error("Firestore not seen yet: open any ERP page first");
         await fsCall(`${db}/documents:commit`, { writes: [{ update: { name: `${db}/documents/tickets/${t.id}`, fields: { status: { stringValue: "Terselesaikan" }, resolvedBy: { stringValue: "NOC (Remote)" } } },
           updateMask: { fieldPaths: ["status", "resolvedBy"] }, currentDocument: { exists: true },
           updateTransforms: [{ fieldPath: "resolvedAt", setToServerValue: "REQUEST_TIME" }, { fieldPath: "updatedAt", setToServerValue: "REQUEST_TIME" }] }] });
@@ -4945,8 +4945,8 @@
     function ntToolItem(i) {
       const b = el("button", "item rise"); b.type = "button"; b.style.setProperty("--i", String(i));
       const a = ntData ? ntData.list.filter((t) => NT_ACTIVE.test(t.status)) : null, late = a ? a.filter((t) => ntSla(t) !== null).length : 0;
-      b.append(el("span", `dot ${late ? "down" : a?.length ? "drop" : a ? "ok" : ""}`), el("span", "t", "Tiket NOC"), el("span", "r", a ? `${a.length} terbuka${late ? ` · ${late} lewat SLA` : ""}` : "Tim NOC"),
-        el("span", "s", "Tiket Tim NOC menurut SLA: tutup, eskalasi, atau tahan auto-close"));
+      b.append(el("span", `dot ${late ? "down" : a?.length ? "drop" : a ? "ok" : ""}`), el("span", "t", "Tiket NOC"), el("span", "r", a ? `${a.length} open${late ? ` · ${late} past SLA` : ""}` : "Tim NOC"),
+        el("span", "s", "Tim NOC's tickets: open ones first, past-SLA flagged; close, escalate or hold auto-close"));
       b.onclick = () => { view.mode = "tickets"; view.card = null; drawBody(); };
       if (!ntData && !ntLoading) ntLoad().then(() => { if (b.isConnected && !view.mode && !view.card) b.replaceWith(ntToolItem(i)); }).catch(() => {});
       return b;
@@ -5421,14 +5421,14 @@
     //    too, so it shows from other tabs. One chime per chat at 20 minutes (one tab chimes). Only the chat list is read.
     // 2. A disturbance handled without a ticket: today's customers who wrote on WhatsApp, and those the Dock did something
     //    for (Putus sesi, reboot, WiFi…), with no ticket from the last 24 hours and none open. Those with a sign of trouble
-    //    (a Dock action, or offline now) come first with "Buat tiket"; chat-only ones are folded. A lookup that failed is
-    //    listed as not checked (never dropped), "Bukan gangguan" can be undone, and the hidden ones are listed.
+    //    (a Dock action, or offline now) come first with "Open ticket"; chat-only ones are folded. A lookup that failed is
+    //    listed as not checked (never dropped), "Not a disturbance" can be undone, and the hidden ones are listed.
     const JG_SKIP = "erpDock.jgSkip", JG_CHIMED = "erpDock.jgChimed", JG_LIMIT = 30, JG_CHECK = 120;
     const jg = { wa: null, waAt: 0, waErr: "", all: null, tix: new Map(), tixAt: 0, fail: new Set(), cand: null, total: 0, checkedAt: 0, loading: false, undo: null };
     const jgName = (c) => c.nama_terdaftar || c.nama_kontak || c.wa_id || "?";
     const jgMin = (t) => Math.max(0, Math.floor((Date.now() - t) / 60000));
-    const jgDur = (m) => (m < 60 ? `${m} mnt` : `${Math.floor(m / 60)} jam ${m % 60} mnt`); // to the minute: the 30-minute rule needs it
-    const jgLeft = (m) => (m < JG_LIMIT ? `sisa ${JG_LIMIT - m} mnt` : `lewat ${jgDur(m - JG_LIMIT)}`);
+    const jgDur = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`); // to the minute: the 30-minute rule needs it
+    const jgLeft = (m) => (m < JG_LIMIT ? `${JG_LIMIT - m} min left` : `${jgDur(m - JG_LIMIT)} over`);
     const jgLevel = (m) => (m >= 25 ? "late" : m >= 15 ? "warn" : "wait");
     const jgToday = () => new Date().toDateString();
     async function jgWa() {
@@ -5457,10 +5457,10 @@
       if (!say) { say = el("div", "jg-say"); say.setAttribute("role", "status"); say.setAttribute("aria-live", "polite"); document.body.append(say); }
       const m = w.length ? jgMin(w[0].at) : 0, lv = w.length ? jgLevel(m) : "calm";
       p.className = `jg-pill ${lv}`;
-      p.replaceChildren(...(w.length ? [el("b", null, `${w.length} chat`), el("span", null, jgLeft(m))] : []), ...(sig ? [el("span", "sub", `${sig} tanpa tiket`)] : []));
-      p.title = w.length ? `${w.length} chat WhatsApp menunggu balasan; yang terlama ${jgDur(m)} (batas ${JG_LIMIT} mnt). Klik untuk membuka semuanya (tab, yang terlama dulu).` : `${sig} pelanggan dengan tanda gangguan belum punya tiket`;
+      p.replaceChildren(...(w.length ? [el("b", null, `${w.length} chat`), el("span", null, jgLeft(m))] : []), ...(sig ? [el("span", "sub", `${sig} no ticket`)] : []));
+      p.title = w.length ? `${w.length} WhatsApp chat${w.length > 1 ? "s" : ""} waiting for a reply; the oldest ${jgDur(m)} (limit ${JG_LIMIT} min). Click to open them all (tabs, oldest first).` : `${sig} customer${sig > 1 ? "s" : ""} with signs of a disturbance and no ticket yet`;
       p.setAttribute("aria-label", p.title);
-      const news = w.length ? `${w.length} chat menunggu balasan${lv === "late" ? ", lewat batas" : lv === "warn" ? ", hampir batas" : ""}` : `${sig} pelanggan belum punya tiket`;
+      const news = w.length ? `${w.length} chat${w.length > 1 ? "s" : ""} waiting for a reply${lv === "late" ? ", past the limit" : lv === "warn" ? ", near the limit" : ""}` : `${sig} customer${sig > 1 ? "s" : ""} without a ticket`;
       if (say.dataset.k !== `${w.length}|${lv}|${sig}`) { say.dataset.k = `${w.length}|${lv}|${sig}`; say.textContent = news; }
       p.onclick = () => (w.length ? chatOpenAll(w.map((c) => ({ id: c.id, name: titleCase(c.name) }))) : (open(), view.mode = "jaga", view.card = null, drawBody(), jgCandidates()));
       const f = document.querySelector(".erp-dock-fab")?.getBoundingClientRect();
@@ -5473,7 +5473,7 @@
       if (document.querySelector('[data-layar-wajib][aria-label="Alarm insiden kritis"]')) return;
       const link = document.querySelector('link[rel~="icon"]');
       if (text) {
-        const base = jgTitle ?? document.title.replace(/^\(\d+\) (sisa|lewat) [^·]+· /, "");
+        const base = jgTitle ?? document.title.replace(/^\(\d+\) [^·]+ (left|over) · /, "");
         jgTitle = base; document.title = `${text} · ${base}`;
         if (link && jgIcon == null) { jgIcon = link.href; const c = document.createElement("canvas"); c.width = c.height = 32; const g = c.getContext("2d");
           g.fillStyle = INK.canvas; g.beginPath(); g.arc(16, 16, 15, 0, 7); g.fill(); g.fillStyle = INK.red; g.beginPath(); g.arc(16, 16, 10, 0, 7); g.fill(); link.href = c.toDataURL(); }
@@ -5507,7 +5507,7 @@
           add(c.customer_fs_id, byDoc.get(c.customer_fs_id) || { nama: jgName(c), username: "", customerDocId: c.customer_fs_id }, `WA ${hhmm(at)}`, at, false); cand.get(c.customer_fs_id).chat = c.id; }
         for (const x of (await idbGet("shiftlog").catch(() => null)) || []) { if (x.t < t0 || !x.rujukan) continue;
           const r = byUser.get(String(x.rujukan).toLowerCase()); if (r?.customerDocId) add(r.customerDocId, r, `${x.teks.split(" ").slice(0, 3).join(" ")} ${hhmm(x.t)}`, x.t, true); }
-        // their tickets (kept 5 minutes; "Cek lagi" clears): a ticket from the last 24 hours, or any still open, covers them
+        // their tickets (kept 5 minutes; "Check again" clears): a ticket from the last 24 hours, or any still open, covers them
         if (force || Date.now() - jg.tixAt > 5 * 60000) { jg.tix.clear(); jg.fail.clear(); jg.tixAt = Date.now(); }
         const need = [...cand.keys()].filter((d) => !jg.tix.has(d)).slice(0, JG_CHECK);
         for (let i = 0; i < need.length; i += 6) await Promise.all(need.slice(i, i + 6).map((d) =>
@@ -5528,24 +5528,24 @@
     }
     // ---- the view ----
     function jgChatRow(c) {
-      const m = jgMin(c.at), lv = jgLevel(m), row = el("button", "item jg-chat"); row.type = "button"; row.title = "Buka chat di sini (ini menandainya sudah dibaca)";
+      const m = jgMin(c.at), lv = jgLevel(m), row = el("button", "item jg-chat"); row.type = "button"; row.title = "Open the chat here (this marks it read)";
       row.onclick = () => chatOpen(c.id, c.name);
       row.append(el("span", `jg-dot ${lv}`), el("span", "t", titleCase(c.name)), el("span", `r jg-left ${lv}`, `${jgDur(m)} · ${jgLeft(m)}`),
-        el("span", "s", [c.wa, c.desa, c.status === "selesai" ? "pesan baru di chat yang sudah ditutup" : c.status].filter(Boolean).join(" · ")));
+        el("span", "s", [c.wa, c.desa, c.status === "selesai" ? "a new message in a closed chat" : c.status].filter(Boolean).join(" · ")));
       return row;
     }
     function jgCandRow(c) {
       const r = c.r, box = el("div", `jg-cand${c.sig ? " sig" : ""}`), name = r.nama || r.username;
-      const meta = [r.username, r.desa, c.state === "offline" ? "offline sekarang" : c.state, ...c.why, c.unchecked ? "tiketnya belum bisa dicek" : ""].filter(Boolean).join(" · ");
+      const meta = [r.username, r.desa, c.state === "offline" ? "offline now" : c.state, ...c.why, c.unchecked ? "ticket not checked yet" : ""].filter(Boolean).join(" · ");
       const nm = el("div", "jg-name", titleCase(name)); nm.title = name; box.append(nm, el("div", "jg-meta", meta));
       const acts = el("div", "actions");
-      const tk = el("button", `btn${c.sig ? " primary" : ""}`, "Buat tiket"); tk.type = "button";
+      const tk = el("button", `btn${c.sig ? " primary" : ""}`, "Open ticket"); tk.type = "button";
       tk.onclick = () => { jg.tix.delete(c.doc); openTicket(r, `Gangguan pelanggan ${name}${r.username ? ` (${r.username})` : ""}: `, "jaga"); };
       acts.append(tk);
       if (c.chat != null) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.onclick = () => chatOpen(c.chat, name); acts.append(ch); }
       else if (r.phone) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.onclick = () => chatWith(name, r.phone, ch); acts.append(ch); }
-      if (r.username) { const card = el("button", "btn", "Kartu"); card.type = "button"; card.title = "Kartu pelanggan di Dock"; card.onclick = () => { view.mode = null; view.card = r; view.sel = 0; remember(r); draw(); }; acts.append(card); }
-      const no = el("button", "btn jg-quiet", "Bukan gangguan"); no.type = "button"; no.title = "Sembunyikan untuk hari ini (bisa diurungkan)";
+      if (r.username) { const card = el("button", "btn", "Card"); card.type = "button"; card.title = "Customer card in the Dock"; card.onclick = () => { view.mode = null; view.card = r; view.sel = 0; remember(r); draw(); }; acts.append(card); }
+      const no = el("button", "btn jg-quiet", "Not a disturbance"); no.type = "button"; no.title = "Hide for today (can be undone)";
       no.onclick = () => { const k = ls.get(JG_SKIP, {}); for (const x in k) if (k[x] !== jgToday()) delete k[x]; k[c.doc] = jgToday(); ls.set(JG_SKIP, k);
         jg.cand = jg.cand.filter((x) => x !== c); (jg.hidden ||= []).push(c); jg.undo = { c, until: Date.now() + 8000 }; jgPill(); drawBody();
         setTimeout(() => { if (jg.undo?.c === c && Date.now() >= jg.undo.until) { jg.undo = null; if (view.mode === "jaga") drawBody(); } }, 8100); };
@@ -5555,38 +5555,38 @@
     function jagaView() {
       const out = [], head = el("div", "rhead"), e = el("div", "eyebrow"); e.style.margin = "10px 6px 6px"; e.append("Jam jaga");
       const tools = el("div", "tools");
-      const when = el("span", "jg-when", jg.waAt ? `dicek ${hhmm(Math.min(jg.waAt, jg.checkedAt || jg.waAt))}` : "");
-      const again = el("button", "btn", "Cek lagi"); again.type = "button"; again.onclick = () => { again.disabled = true; again.textContent = "Mengecek…"; jgWa().then(() => jgCandidates(true)); };
+      const when = el("span", "jg-when", jg.waAt ? `checked ${hhmm(Math.min(jg.waAt, jg.checkedAt || jg.waAt))}` : "");
+      const again = el("button", "btn", "Check again"); again.type = "button"; again.onclick = () => { again.disabled = true; again.textContent = "Checking…"; jgWa().then(() => jgCandidates(true)); };
       const inbox = el("a", "jg-link", "Inbox WA ↗"); inbox.href = "/wa/inbox";
       tools.append(when, again, inbox); head.append(e, tools);
-      const back = el("button", "back", "← Kembali"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
+      const back = el("button", "back", "← Back"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
       out.push(head, back);
       // 1. waiting for a reply
-      const s1 = el("div", "near"), h1 = el("div", "eyebrow"); h1.style.margin = "0 0 6px"; h1.append("Menunggu balasan", el("b", null, ` · batas ${JG_LIMIT} mnt`));
-      const key = el("div", "jg-key"); key.append(el("span", "jg-dot warn"), "15 mnt", el("span", "jg-dot late"), "25 mnt");
+      const s1 = el("div", "near"), h1 = el("div", "eyebrow"); h1.style.margin = "0 0 6px"; h1.append("Waiting for a reply", el("b", null, ` · limit ${JG_LIMIT} min`));
+      const key = el("div", "jg-key"); key.append(el("span", "jg-dot warn"), "15 min", el("span", "jg-dot late"), "25 min");
       const hr = el("div", "jg-headrow"); hr.append(h1, key); s1.append(hr);
-      if (!jg.wa) s1.append(el("p", jg.waErr ? "note late" : "note ld", jg.waErr ? `Inbox WA tidak menjawab: ${jg.waErr}` : "Membaca Inbox WA…"));
+      if (!jg.wa) s1.append(el("p", jg.waErr ? "note late" : "note ld", jg.waErr ? `Inbox WA didn't answer: ${jg.waErr}` : "Membaca Inbox WA…"));
       if (!jg.wa && !jg.waAt) jgWa();
-      else if (jg.wa && !jg.wa.length) s1.append(el("p", "note", "Tidak ada yang menunggu: semua chat pelanggan 12 jam terakhir sudah dibalas."));
+      else if (jg.wa && !jg.wa.length) s1.append(el("p", "note", "Nobody waiting: every customer chat from the last 12 hours has a reply."));
       else if (jg.wa) for (const c of jg.wa) s1.append(jgChatRow(c));
       out.push(s1);
       // 2. disturbances without a ticket
-      const s2 = el("div", "near"), h2 = el("div", "eyebrow"); h2.style.margin = "0 0 4px"; h2.append("Hari ini, belum ada tiket");
-      s2.append(h2, el("p", "note", "Gangguan wajib dibuatkan tiket. Yang lain: tandai Bukan gangguan."));
-      if (jg.undo && Date.now() < jg.undo.until) { const u = el("div", "jg-undo"), b = el("button", "btn", "Urungkan"); b.type = "button"; b.onclick = () => jgUnhide(jg.undo.c);
-        u.append(el("span", null, `${titleCase(jg.undo.c.r.nama || jg.undo.c.r.username)} disembunyikan untuk hari ini.`), b); s2.append(u); }
-      if (!jg.cand) { s2.append(el("p", "note ld", "Mengecek tiket mereka…")); if (jg.wa && !jg.loading) jgCandidates(); }
+      const s2 = el("div", "near"), h2 = el("div", "eyebrow"); h2.style.margin = "0 0 4px"; h2.append("Today, no ticket yet");
+      s2.append(h2, el("p", "note", "A disturbance needs a ticket. Anything else: mark it Not a disturbance."));
+      if (jg.undo && Date.now() < jg.undo.until) { const u = el("div", "jg-undo"), b = el("button", "btn", "Undo"); b.type = "button"; b.onclick = () => jgUnhide(jg.undo.c);
+        u.append(el("span", null, `${titleCase(jg.undo.c.r.nama || jg.undo.c.r.username)} hidden for today.`), b); s2.append(u); }
+      if (!jg.cand) { s2.append(el("p", "note ld", "Checking their tickets…")); if (jg.wa && !jg.loading) jgCandidates(); }
       else {
         const sig = jg.cand.filter((c) => c.sig), chat = jg.cand.filter((c) => !c.sig), bad = jg.cand.filter((c) => c.unchecked).length;
-        if (bad) { const w = el("div", "jg-warn"), b = el("button", "btn", "Coba lagi"); b.type = "button"; b.onclick = () => { b.disabled = true; jgCandidates(true); };
-          w.append(el("span", null, `${bad} pelanggan belum bisa dicek tiketnya${jg.total > JG_CHECK ? ` (${JG_CHECK} dari ${jg.total} dicek)` : ""}; mereka tetap ditampilkan.`), b); s2.append(w); }
-        if (!jg.cand.length) s2.append(el("p", "note", "Semua sudah ada tiketnya."));
-        if (sig.length) { s2.append(el("div", "jg-group", `Ada tanda gangguan · ${sig.length}`)); for (const c of sig) s2.append(jgCandRow(c)); }
-        else if (jg.cand.length) s2.append(el("p", "note", "Tidak ada yang menunjukkan tanda gangguan (tindakan Dock atau offline sekarang)."));
-        if (chat.length) { const d = el("details", "jg-fold"); d.append(el("summary", null, `Hanya chat · ${chat.length}`)); for (const c of chat) d.append(jgCandRow(c)); s2.append(d); }
+        if (bad) { const w = el("div", "jg-warn"), b = el("button", "btn", "Try again"); b.type = "button"; b.onclick = () => { b.disabled = true; jgCandidates(true); };
+          w.append(el("span", null, `${bad} customer${bad > 1 ? "s" : ""} whose tickets couldn't be checked${jg.total > JG_CHECK ? ` (${JG_CHECK} of ${jg.total} checked)` : ""}; they stay listed.`), b); s2.append(w); }
+        if (!jg.cand.length) s2.append(el("p", "note", "Everyone has a ticket."));
+        if (sig.length) { s2.append(el("div", "jg-group", `Signs of a disturbance · ${sig.length}`)); for (const c of sig) s2.append(jgCandRow(c)); }
+        else if (jg.cand.length) s2.append(el("p", "note", "Nobody shows signs of a disturbance (a Dock action, or offline now)."));
+        if (chat.length) { const d = el("details", "jg-fold"); d.append(el("summary", null, `Chat only · ${chat.length}`)); for (const c of chat) d.append(jgCandRow(c)); s2.append(d); }
       }
-      if (jg.hidden?.length) { const d = el("details", "jg-fold"); d.append(el("summary", null, `Disembunyikan hari ini · ${jg.hidden.length}`));
-        for (const c of jg.hidden) { const row = el("div", "jg-hidden"), b = el("button", "btn", "Tampilkan lagi"); b.type = "button"; b.onclick = () => jgUnhide(c); row.append(el("span", null, titleCase(c.r.nama || c.r.username)), b); d.append(row); }
+      if (jg.hidden?.length) { const d = el("details", "jg-fold"); d.append(el("summary", null, `Hidden today · ${jg.hidden.length}`));
+        for (const c of jg.hidden) { const row = el("div", "jg-hidden"), b = el("button", "btn", "Show again"); b.type = "button"; b.onclick = () => jgUnhide(c); row.append(el("span", null, titleCase(c.r.nama || c.r.username)), b); d.append(row); }
         s2.append(d); }
       out.push(s2);
       return out;
@@ -5595,13 +5595,13 @@
       const b = el("button", "item rise"); b.type = "button"; b.style.setProperty("--i", String(i));
       const w = jg.wa || [], m = w.length ? jgMin(w[0].at) : 0, sig = (jg.cand || []).filter((c) => c.sig).length;
       b.append(el("span", `jg-dot ${w.length ? jgLevel(m) : sig ? "warn" : jg.wa ? "clear" : "wait"}`), el("span", "t", "Jam jaga"),
-        el("span", "r", jg.wa ? (w.length ? `${w.length} chat · ${jgLeft(m)}` : "chat beres") + (jg.cand ? ` · ${sig} tanpa tiket` : "") : "WA + tiket"),
-        el("span", "s", `Chat menunggu balasan (batas ${JG_LIMIT} mnt) dan gangguan hari ini yang belum ada tiketnya`));
+        el("span", "r", jg.wa ? (w.length ? `${w.length} chat · ${jgLeft(m)}` : "chats done") + (jg.cand ? ` · ${sig} no ticket` : "") : "WA + tickets"),
+        el("span", "s", `Chats waiting for a reply (limit ${JG_LIMIT} min) and today's disturbances without a ticket`));
       b.onclick = () => { view.mode = "jaga"; view.card = null; drawBody(); jgCandidates(); };
       return b;
     }
     setTimeout(jgWa, 8000); setInterval(jgWa, 60000);
-    setTimeout(() => jgCandidates(), 20000); setInterval(() => { if (!document.hidden) jgCandidates(); }, 5 * 60000); // the pill's "tanpa tiket" count
+    setTimeout(() => jgCandidates(), 20000); setInterval(() => { if (!document.hidden) jgCandidates(); }, 5 * 60000); // the pill's "no ticket" count
     setInterval(jgPill, 30000); addEventListener("resize", jgPill); // the time left ticks between readings
     { const css = document.createElement("style"); css.id = "erp-jg"; css.textContent = `
       .jg-pill { position: fixed; z-index: 2147483001; height: 34px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 17px; cursor: pointer;
@@ -5640,7 +5640,7 @@
       .erp-dock .back:focus-visible { outline: 2px solid var(--bone); outline-offset: 2px; border-radius: 4px; }`;
       (document.head || document.documentElement).append(css); }
     // ---- Chat: Inbox WA conversations in one window in the middle of the screen, opened from the Dock ----
-    // Jam jaga's waiting chats, the customer card ("Chat"), Jam jaga's "belum ada tiket" rows and Tiket NOC open a
+    // Jam jaga's waiting chats, the customer card ("Chat"), Jam jaga's "no ticket yet" rows and Tiket NOC open a
     // conversation here without leaving the page. One window, as wide as the page's content (Papan Pengumuman's width),
     // centred; each open chat is a tab (up to five). Photos open full size on a click; videos, voice notes and documents
     // load on a click (play / save). Files go out by the attach button, by dragging them onto the window, or by pasting a
@@ -5664,9 +5664,9 @@
       return (j?.percakapan || []).find((c) => String(c.wa_id).replace(/\D/g, "") === d)?.id ?? null;
     }
     async function chatWith(name, phone, btn) {
-      if (btn) { btn.disabled = true; btn.textContent = "Mencari chat…"; }
+      if (btn) { btn.disabled = true; btn.textContent = "Finding the chat…"; }
       const id = await chatFor(phone);
-      if (btn) { btn.disabled = false; btn.textContent = id == null ? "Tidak ada chat WA" : "Chat"; }
+      if (btn) { btn.disabled = false; btn.textContent = id == null ? "No WA chat" : "Chat"; }
       if (id != null) chatOpen(id, name);
     }
     const chatTab = () => chw.tabs.find((t) => t.id === chw.cur);
@@ -5699,7 +5699,7 @@
       let t = chw.tabs.find((x) => x.id === id);
       if (!t) { chatRoom([id]); t = { id, title: title || "Chat", msgs: [], last: 0, info: null, err: "", draft: chatDrafts.get(id) || "", files: [], busy: false }; chw.tabs.push(t); chatLoad(t, true); }
       chw.cur = id; chw.min = false;
-      if (!chw.el) { chw.el = el("section", "erp-chat"); chw.el.setAttribute("role", "dialog"); chw.el.setAttribute("aria-label", "Chat WhatsApp"); document.body.append(chw.el); chatDrop(); chatDrag(); }
+      if (!chw.el) { chw.el = el("section", "erp-chat"); chw.el.setAttribute("role", "dialog"); chw.el.setAttribute("aria-label", "WhatsApp chats"); document.body.append(chw.el); chatDrop(); chatDrag(); }
       if (!chw.timer) chw.timer = setInterval(() => { if (!document.hidden) for (const x of chw.tabs) if (x.id === chw.cur || Date.now() % 20000 < 5000) chatLoad(x); }, 5000);
       chatDraw(); chatRead(t); setTimeout(() => chw.el && chatSize(), 400); // again once the Dock has closed and the page settled
     }
@@ -5778,12 +5778,12 @@
       chw.el.classList.toggle("min", chw.min); chatSize(); chatPlace();
       const head = el("header", "ch-head"); head.append(el("div", "ch-tabs"));
       const tools = el("div", "ch-tools"), t = chatTab();
-      const erp = el("a"); erp.href = `/wa/inbox?c=${t?.id ?? ""}`; erp.title = "Buka di Inbox WA"; erp.setAttribute("aria-label", "Buka di Inbox WA"); erp.append(svg(IC.out));
-      const fold = el("button"); fold.type = "button"; fold.title = chw.min ? "Buka" : "Lipat"; fold.setAttribute("aria-label", fold.title); fold.append(svg(IC.fold));
+      const erp = el("a"); erp.href = `/wa/inbox?c=${t?.id ?? ""}`; erp.title = "Open in Inbox WA"; erp.setAttribute("aria-label", "Open in Inbox WA"); erp.append(svg(IC.out));
+      const fold = el("button"); fold.type = "button"; fold.title = chw.min ? "Open" : "Fold"; fold.setAttribute("aria-label", fold.title); fold.append(svg(IC.fold));
       fold.onclick = () => { chw.min = !chw.min; chatDraw(); if (!chw.min) chatRead(chatTab()); };
-      const x = el("button"); x.type = "button"; x.title = "Tutup chat ini (Esc)"; x.setAttribute("aria-label", "Tutup chat ini"); x.append(svg(IC.x)); x.onclick = () => chatCloseTab(chw.cur);
+      const x = el("button"); x.type = "button"; x.title = "Close this chat (Esc)"; x.setAttribute("aria-label", "Close this chat"); x.append(svg(IC.x)); x.onclick = () => chatCloseTab(chw.cur);
       tools.append(erp, fold, x); head.append(tools);
-      chw.el.replaceChildren(head, el("div", "ch-body"), el("footer", "ch-foot"), el("div", "ch-drop", "Lepas untuk melampirkan"));
+      chw.el.replaceChildren(head, el("div", "ch-body"), el("footer", "ch-foot"), el("div", "ch-drop", "Drop to attach"));
       chatDrawTabs(); if (!chw.min) { chatDrawBody(); chatDrawFoot(); }
     }
     function chatDrawTabs() {
@@ -5793,13 +5793,13 @@
         const w = chatWaits(t.id), m = w ? jgMin(w.at) : null;
         const top = el("span", "ch-tabtop"); if (w) top.append(el("i", `ch-wait ${jgLevel(m)}`));
         top.append(el("b", null, t.info ? (t.info.nama_terdaftar || t.info.nama_kontak || t.title) : t.title)); if (w) top.append(el("span", `ch-left ${jgLevel(m)}`, jgLeft(m)));
-        b.append(top, el("span", "ch-sub", "")); b.title = "Alt+↑ / Alt+↓ pindah chat";
+        b.append(top, el("span", "ch-sub", "")); b.title = "Alt+↑ / Alt+↓ switch chats";
         b.onclick = () => chatSwitch(t.id);
         return b; }));
       const more = (typeof jg === "object" && jg.wa || []).filter((w) => !chw.tabs.some((t) => t.id === w.id)); // waiting, not open here
       if (more.length) {
-        const b = el("button", "ch-more", `+${more.length} menunggu`); b.type = "button";
-        b.title = `${more.length} chat lain menunggu balasan. Klik untuk membuka yang terlama (menggantikan tab yang sudah dibalas).`;
+        const b = el("button", "ch-more", `+${more.length} waiting`); b.type = "button";
+        b.title = `${more.length} more chat${more.length > 1 ? "s" : ""} waiting for a reply. Click to open the oldest (in place of a tab already answered).`;
         b.onclick = () => chatOpen(more[0].id, titleCase(more[0].name || "Chat"));
         box.append(b);
       }
@@ -5809,13 +5809,13 @@
       const subs = [...(chw.el?.querySelectorAll(".ch-tab .ch-sub") || [])];
       chw.tabs.forEach((t, i) => { const s = subs[i]; if (!s) return;
         const e = Date.parse(t.info?.jendela_sampai_pada || ""), left = e - Date.now();
-        s.textContent = [t.info?.wa_id, t.info?.area_desa, e ? (left > 0 ? `gratis sisa ${Math.floor(left / 3600000)} jam ${Math.floor((left % 3600000) / 60000)} mnt` : "jendela 24 jam habis") : ""].filter(Boolean).join(" · "); });
+        s.textContent = [t.info?.wa_id, t.info?.area_desa, e ? (left > 0 ? `free for ${Math.floor(left / 3600000)} h ${Math.floor((left % 3600000) / 60000)} min` : "24-hour window closed") : ""].filter(Boolean).join(" · "); });
     }
     function chatBubble(x) {
       const out = x.arah === "keluar", b = el("div", `ch-msg ${out ? "out" : "in"}${x.status === "gagal" ? " fail" : ""}`);
       if (out) b.append(el("span", "ch-who", x.pengirim === "ai" ? "AI" : "CS"));
       const loc = x.tipe === "location" && x.meta?.lokasi, media = /^(image|sticker|video|audio|document)$/.test(x.tipe) && (x.media_id || x.media_url);
-      if (loc) { const a = el("a", "ch-loc"); a.href = `https://www.google.com/maps?q=${loc.lat},${loc.lng}`; a.target = "_blank"; a.rel = "noreferrer"; a.append(svg(IC.pin), el("span", null, [loc.nama || "Lokasi dibagikan", loc.alamat].filter(Boolean).join(" · "))); b.append(a); }
+      if (loc) { const a = el("a", "ch-loc"); a.href = `https://www.google.com/maps?q=${loc.lat},${loc.lng}`; a.target = "_blank"; a.rel = "noreferrer"; a.append(svg(IC.pin), el("span", null, [loc.nama || "Shared location", loc.alamat].filter(Boolean).join(" · "))); b.append(a); }
       else if (media) b.append(chatMedia(x));
       if (x.body && x.tipe !== "location") b.append(el("div", "ch-text", x.body));
       if (!x.body && !loc && !media) b.append(el("em", null, `[${x.tipe || "pesan"}]`));
@@ -5825,16 +5825,16 @@
     // a message's file from Inbox WA (by the message's id), kept per message while the page is open
     const chatBlobs = new Map();
     const chatFile = (x) => chatBlobs.get(x.id) || chatBlobs.set(x.id, token().then((auth) => realFetch(`/api/wa/inbox/media/${x.id}`, { headers: { authorization: auth } }))
-      .then(async (r) => { if (!r.ok) throw new Error(r.status === 404 ? "sudah tidak ada di server WhatsApp" : `HTTP ${r.status}`); return URL.createObjectURL(await r.blob()); })).get(x.id);
+      .then(async (r) => { if (!r.ok) throw new Error(r.status === 404 ? "no longer on WhatsApp's server" : `HTTP ${r.status}`); return URL.createObjectURL(await r.blob()); })).get(x.id);
     function chatMedia(x) {
       if (/^(image|sticker)$/.test(x.tipe)) {
-        const btn = el("button", "ch-img"); btn.type = "button"; btn.title = "Lihat ukuran penuh"; const img = el("img"); img.alt = x.body || "foto"; btn.append(img);
+        const btn = el("button", "ch-img"); btn.type = "button"; btn.title = "View full size"; const img = el("img"); img.alt = x.body || "foto"; btn.append(img);
         chatFile(x).then((u) => { img.src = u; }).catch((e) => btn.replaceWith(el("em", null, `[foto: ${e.message}]`)));
         btn.onclick = () => chatFile(x).then((u) => chatLightbox(u, x.body)).catch(() => {}); return btn;
       }
-      const label = x.tipe === "video" ? "Video" : x.tipe === "audio" ? "Pesan suara" : x.media_nama || "Dokumen";
+      const label = x.tipe === "video" ? "Video" : x.tipe === "audio" ? "Voice note" : x.media_nama || "Document";
       const b = el("button", "ch-file"); b.type = "button"; b.append(svg(x.tipe === "document" ? IC.file : IC.play), el("span", null, label));
-      b.title = x.tipe === "document" ? "Simpan berkas" : "Muat dan putar";
+      b.title = x.tipe === "document" ? "Save the file" : "Load and play";
       b.onclick = () => {
         b.disabled = true; b.lastChild.textContent = `${label} · loading…`;
         chatFile(x).then((u) => {
@@ -5845,7 +5845,7 @@
       return b;
     }
     function chatLightbox(src, caption) {
-      const lb = el("div", "ch-lightbox"); lb.setAttribute("role", "dialog"); lb.setAttribute("aria-label", "Foto");
+      const lb = el("div", "ch-lightbox"); lb.setAttribute("role", "dialog"); lb.setAttribute("aria-label", "Photo");
       const img = el("img"); img.src = src; img.alt = caption || "foto"; lb.append(img); if (caption) lb.append(el("p", null, caption));
       const shut = () => { lb.remove(); removeEventListener("keydown", key, true); };
       const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); shut(); } };
@@ -5854,18 +5854,18 @@
     function chatDrawBody() {
       const body = chw.el?.querySelector(".ch-body"), t = chatTab(); if (!body || !t || chw.min) return;
       const atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 80, out = [];
-      if (t.err) out.push(el("p", "ch-note", `Inbox WA tidak menjawab: ${t.err}`));
-      else if (!t.info) out.push(el("p", "ch-note", "Memuat chat…"));
+      if (t.err) out.push(el("p", "ch-note", `Inbox WA didn't answer: ${t.err}`));
+      else if (!t.info) out.push(el("p", "ch-note", "Loading the chat…"));
       let day = "";
-      for (const m of t.msgs) { const d = new Date(m.dibuat_pada).toDateString(); if (d !== day) { day = d; out.push(el("div", "ch-day", d === new Date().toDateString() ? "Hari ini" : new Date(m.dibuat_pada).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short" }))); } out.push(chatBubble(m)); }
+      for (const m of t.msgs) { const d = new Date(m.dibuat_pada).toDateString(); if (d !== day) { day = d; out.push(el("div", "ch-day", d === new Date().toDateString() ? "Today" : new Date(m.dibuat_pada).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short" }))); } out.push(chatBubble(m)); }
       const first = !body.querySelector(".ch-msg"); body.replaceChildren(...out); chatSub();
       if (first || atEnd) { body.scrollTop = body.scrollHeight; setTimeout(() => { body.scrollTop = body.scrollHeight; }, 300); }
     }
     function chatDrawFoot() {
       const foot = chw.el?.querySelector(".ch-foot"), t = chatTab(); if (!foot || !t) return;
-      if (t.info && !windowOpen(t)) { const p = el("p", "ch-note"), a = el("a", null, "Inbox WA"); a.href = `/wa/inbox?c=${t.id}`; p.append("Jendela 24 jam sudah habis: WhatsApp hanya mengizinkan template berbayar. Kirim dari ", a, "."); foot.replaceChildren(p); return; }
+      if (t.info && !windowOpen(t)) { const p = el("p", "ch-note"), a = el("a", null, "Inbox WA"); a.href = `/wa/inbox?c=${t.id}`; p.append("The 24-hour window has closed: WhatsApp only allows a paid template now. Send it from ", a, "."); foot.replaceChildren(p); return; }
       const quick = el("div", "ch-quick"); let own = []; try { own = JSON.parse(localStorage.getItem(QUICK)) || []; } catch {}
-      const ta = el("textarea"); ta.rows = 1; ta.placeholder = "Tulis balasan…   Enter kirim · Shift+Enter baris baru · tempel atau seret foto/berkas"; ta.value = t.draft; ta.setAttribute("aria-label", "Balas");
+      const ta = el("textarea"); ta.rows = 1; ta.placeholder = "Write a reply…   Enter sends · Shift+Enter new line · paste or drop a photo/file"; ta.value = t.draft; ta.setAttribute("aria-label", "Reply");
       ta.oninput = () => { t.draft = ta.value; };
       for (const [l, x] of [...QUICK_START, ...own]) { const q = el("button", null, l); q.type = "button"; q.title = x; q.onclick = () => { ta.value = t.draft = x; ta.focus(); }; quick.append(q); }
       const tray = el("div", "ch-tray");
@@ -5873,14 +5873,14 @@
         const item = el("div", "ch-att");
         if (f.type.startsWith("image/")) { const im = el("img"); im.src = f.url ||= URL.createObjectURL(f); im.alt = ""; item.append(im); } else item.append(svg(IC.file));
         item.append(el("span", null, `${f.name} · ${(f.size / 1048576).toFixed(1).replace(".", ",")} MB`));
-        const rm = el("button"); rm.type = "button"; rm.title = "Hapus"; rm.setAttribute("aria-label", `Hapus ${f.name}`); rm.append(svg(IC.x)); rm.onclick = () => { t.files.splice(i, 1); drawTray(); }; item.append(rm);
+        const rm = el("button"); rm.type = "button"; rm.title = "Remove"; rm.setAttribute("aria-label", `Remove ${f.name}`); rm.append(svg(IC.x)); rm.onclick = () => { t.files.splice(i, 1); drawTray(); }; item.append(rm);
         return item; }));
       drawTray(); t.addFiles = (list) => { for (const f of list) if (f && f.size) t.files.push(f); drawTray(); ta.focus(); };
       ta.onpaste = (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); t.addFiles(fs); } };
       const pick = el("input"); pick.type = "file"; pick.multiple = true; pick.hidden = true; pick.onchange = () => { t.addFiles([...pick.files]); pick.value = ""; };
-      const att = el("button", "ch-attach"); att.type = "button"; att.title = "Lampirkan foto atau berkas"; att.setAttribute("aria-label", "Lampirkan foto atau berkas"); att.append(svg(IC.clip)); att.onclick = () => pick.click();
+      const att = el("button", "ch-attach"); att.type = "button"; att.title = "Attach photo or file"; att.setAttribute("aria-label", "Attach photo or file"); att.append(svg(IC.clip)); att.onclick = () => pick.click();
       const row = el("div", "ch-row"), lab = el("label"), cb = el("input"); cb.type = "checkbox"; cb.checked = noSalam(); cb.onchange = () => ls.set(CH_SALAM, cb.checked); lab.append(cb, " Tanpa salam");
-      const send = el("button", "ch-send"); send.type = "button"; send.append(svg(IC.send), el("span", null, "Kirim"));
+      const send = el("button", "ch-send"); send.type = "button"; send.append(svg(IC.send), el("span", null, "Send"));
       const status = el("span", "ch-status");
       const go = async () => {
         const text = ta.value.trim(); if ((!text && !t.files.length) || t.busy) return;
@@ -5888,15 +5888,15 @@
         try {
           const files = [...t.files];
           for (let i = 0; i < files.length; i++) { // each file; the text goes as the first one's caption
-            status.textContent = `Mengirim ${files[i].name}…`;
+            status.textContent = `Sending ${files[i].name}…`;
             const fd = new FormData(); fd.append("file", files[i]); if (i === 0 && text) fd.append("caption", text);
             const auth = await token(), r = await realFetch(`/api/wa/inbox/${t.id}/kirim-media`, { method: "POST", headers: { authorization: auth }, body: fd });
             const j = await r.json().catch(() => ({})); if (!r.ok || j.success !== true) throw new Error(j.error || `HTTP ${r.status}`);
             t.files.splice(t.files.indexOf(files[i]), 1); drawTray();
           }
-          if (text && !files.length) { status.textContent = "Mengirim…"; await api(`/api/wa/inbox/${t.id}/balas`, { text, tanpaSalam: noSalam(), tanpaTtd: false }); }
-          ta.value = t.draft = ""; status.textContent = "Terkirim"; await chatLoad(t); if (typeof jgWa === "function") jgWa();
-        } catch (err) { status.textContent = `Tidak terkirim: ${err.message}`; status.className = "ch-status bad"; }
+          if (text && !files.length) { status.textContent = "Sending…"; await api(`/api/wa/inbox/${t.id}/balas`, { text, tanpaSalam: noSalam(), tanpaTtd: false }); }
+          ta.value = t.draft = ""; status.textContent = "Sent"; await chatLoad(t); if (typeof jgWa === "function") jgWa();
+        } catch (err) { status.textContent = `Not sent: ${err.message}`; status.className = "ch-status bad"; }
         finally { t.busy = false; send.disabled = false; }
       };
       send.onclick = go; ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } };
@@ -5908,7 +5908,7 @@
     // drag files onto the window
     function chatDrop() {
       let depth = 0; const on = (v) => chw.el?.classList.toggle("dragging", v);
-      const files = (e) => [...(e.dataTransfer?.types || [])].includes("Berkas");
+      const files = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
       chw.el.addEventListener("dragenter", (e) => { if (files(e)) { depth++; on(true); e.preventDefault(); } });
       chw.el.addEventListener("dragover", (e) => { if (files(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } });
       chw.el.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; on(false); } });
@@ -6000,7 +6000,7 @@
       polling.delete(pid); drawBody();
     }
     function healthView() {
-      const out = []; boardHead("Kesehatan data", out); if (!needOnts(out)) return out;
+      const out = []; boardHead("Data health", out); if (!needOnts(out)) return out;
       if (view.healthMsg) out.push(el("p", `note ${view.healthMsg.bad ? "late" : "good"}`, view.healthMsg.text));
       // 1. OLT lists by age
       const olts = new Map(); for (const o of onts.rows) { let g = olts.get(o.pid); if (!g) olts.set(o.pid, (g = { pid: o.pid, olt: o.olt, n: 0, newest: 0 })); g.n++; const t = o.seen ? new Date(o.seen).getTime() : 0; if (t > g.newest) g.newest = t; }
@@ -6010,7 +6010,7 @@
       list.forEach((g, i) => {
         const row = el("div", "item hrow rise"); row.style.setProperty("--i", String(Math.min(i, 14)));
         const a = age(g), lv = !g.newest || a > 3 * 86400000 ? "bad" : a > 24 * 3600000 ? "drop" : a > 6 * 3600000 ? "" : "on";
-        const read = el("button", "copy", polling.has(g.pid) ? "Membaca…" : "Baca sekarang"); read.type = "button"; read.disabled = polling.has(g.pid);
+        const read = el("button", "copy", polling.has(g.pid) ? "Reading…" : "Read now"); read.type = "button"; read.disabled = polling.has(g.pid);
         read.title = "Ask the OLT for its modem list now (read-only; up to ~50 s)"; read.onclick = () => readOlt(g.pid, g.olt);
         const info = onts.olts.find((x) => x.id === g.pid), why = a > 24 * 3600000 && info && info.ok === false && info.err ? ` · the ERP can't reach it${info.ip ? ` (${info.ip})` : ""}: ${info.err.replace(/\s+/g, " ").slice(0, 110)}…` : "";
         row.append(el("span", `dot ${lv}`), el("span", "t", g.olt), read, el("span", "s", `${g.n} modems · newest reading ${g.newest ? when(g.newest) : "never"}${why}`));
@@ -6018,7 +6018,7 @@
       });
       // 2. router session feeds (from the radar)
       const e2 = el("div", "eyebrow"); e2.append("Router session feeds"); out.push(e2);
-      if (!radar) { out.push(el("p", "note ld", "Membaca router…")); radarTick(true).then(() => view.mode === "health" && drawBody()); }
+      if (!radar) { out.push(el("p", "note ld", "Reading the routers…")); radarTick(true).then(() => view.mode === "health" && drawBody()); }
       else {
         if (!areas) areaNames().then(() => view.mode === "health" && drawBody());
         const dead = radar.list.filter((x) => !x.healthy || x.level === "silent");
@@ -6031,8 +6031,8 @@
       // 3. customers on the wrong RO
       const e3 = el("div", "eyebrow"); e3.append("Customers on the wrong RO"); out.push(e3);
       if (!customers) out.push(custLoad());
-      else if (!wrongRo) { const b = el("button", "btn", "Cek sekarang (membaca sesi aktif, ~1 dtk)"); b.type = "button"; b.style.margin = "0 6px";
-        b.onclick = async () => { b.disabled = true; b.textContent = "Mengecek…"; try { wrongRo = findWrongRo(await liveSessions()); } catch (err) { view.healthMsg = { bad: true, text: err.message }; } drawBody(); }; out.push(b); }
+      else if (!wrongRo) { const b = el("button", "btn", "Check now (reads the live sessions, ~1 s)"); b.type = "button"; b.style.margin = "0 6px";
+        b.onclick = async () => { b.disabled = true; b.textContent = "Checking…"; try { wrongRo = findWrongRo(await liveSessions()); } catch (err) { view.healthMsg = { bad: true, text: err.message }; } drawBody(); }; out.push(b); }
       else {
         out.push(el("p", "note", `${wrongRo.list.length} of ${wrongRo.online.toLocaleString("id-ID")} online customers have a different RO on file than where their session is. The ERP's Remote ONU can't find them, and the radar counts them on the other router.`));
         const csv = ["username,nama,ro_di_data,ro_sesi", ...wrongRo.list.map((x) => [x.c.username, `"${String(x.c.nama || "").replace(/"/g, "'")}"`, x.from || "(kosong)", x.to].join(","))].join("\n");
@@ -6061,7 +6061,7 @@
       const out = [], head = el("div", "rhead"), e = el("div", "eyebrow"); e.style.margin = "10px 6px 6px"; e.append("Network map");
       const erp = el("button", "btn", "ERP's Peta Terpadu"); erp.type = "button"; erp.onclick = () => go("/customer-map");
       const tools = el("div", "tools"); tools.append(erp); head.append(e, tools);
-      const back = el("button", "back", "← Kembali"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
+      const back = el("button", "back", "← Back"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
       out.push(head, back);
       if (!customers) { out.push(custLoad()); return out; }
       const on = (c) => (live && Date.now() - live.at < 10 * 60000 ? live.by.has(lower(c.username)) : !!c.online);
@@ -6075,28 +6075,28 @@
     }
     function boardItem(i, mode) {
       const b = el("button", "item rise"); b.type = "button"; b.style.setProperty("--i", String(i));
-      const [t, s, icon] = { signal: ["Sinyal lemah", "Modem di bawah −28 / −26 dBm, dan port PON dengan banyak yang lemah", "M4 18h2M8 14h2v4H8zM12 10h2v8h-2zM16 6h2v12h-2z"],
-        pon: ["Papan PON", "Semua port PON menurut porsi mati atau sinyal lemah; buka untuk modem dan petanya", "M4 6h16M4 12h16M4 18h16M8 4v4M14 10v4M10 16v4"],
-        health: ["Kesehatan data", "Angka mana yang bisa dipercaya: umur polling OLT, umpan sesi router, pelanggan di RO yang salah", "M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7zM9 12l2 2 4-4"] }[mode];
+      const [t, s, icon] = { signal: ["Weak signal", "Modems below −28 / −26 dBm, and PON ports where several are weak", "M4 18h2M8 14h2v4H8zM12 10h2v8h-2zM16 6h2v12h-2z"],
+        pon: ["PON board", "Every PON port by share offline or weak signal; open one for its modems and map", "M4 6h16M4 12h16M4 18h16M8 4v4M14 10v4M10 16v4"],
+        health: ["Data health", "Which numbers to trust: OLT polling age, router session feeds, customers on the wrong RO", "M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7zM9 12l2 2 4-4"] }[mode];
       b.append(svg(icon), el("span", "t", t), el("span", "r", ""), el("span", "s", s));
       b.onclick = () => { view.mode = mode; view.pon = null; view.from = null; view.card = null; drawBody(); }; return b;
     }
 
     function draw() {
       if (!panel) return;
-      const top = el("div", "top"), input = el("input"); input.placeholder = "Pelanggan, SN modem, halaman atau alat…"; input.value = view.q; input.setAttribute("aria-label", "Cari di Dock");
+      const top = el("div", "top"), input = el("input"); input.placeholder = "Customer, modem SN, page or tool…"; input.value = view.q; input.setAttribute("aria-label", "Search the Dock");
       input.oninput = () => { if (view.mode === "tickets") { ntState.q = input.value; drawBody(); return; } // a filter, not a new search
         view.q = input.value; view.sel = 0; view.card = null; view.mode = null; view.modem = null; drawBody(); };
       input.onpaste = (e) => { const t = e.clipboardData?.getData("text") || ""; if (t.split("\n").filter((x) => x.trim()).length >= 2) { e.preventDefault(); openBulk(t); } }; // a pasted list: Bulk Lunas
-      const shut = el("button", "shut"); shut.type = "button"; shut.setAttribute("aria-label", "Tutup Dock"); shut.title = "Tutup (Esc)"; shut.append(svg(ICON.x)); shut.onclick = () => { close(); fab?.focus(); };
-      const mono = el("button", "shut"); mono.type = "button"; mono.setAttribute("aria-label", "Tema monokrom"); mono.setAttribute("aria-pressed", String(monoOn()));
-      mono.title = monoOn() ? "Monokrom nyala: kembali ke warna ERP" : "Monokrom: seluruh situs hitam dan tulang";
+      const shut = el("button", "shut"); shut.type = "button"; shut.setAttribute("aria-label", "Close the Dock"); shut.title = "Close (Esc)"; shut.append(svg(ICON.x)); shut.onclick = () => { close(); fab?.focus(); };
+      const mono = el("button", "shut"); mono.type = "button"; mono.setAttribute("aria-label", "Monochrome theme"); mono.setAttribute("aria-pressed", String(monoOn()));
+      mono.title = monoOn() ? "Monochrome on: back to the ERP's colours" : "Monochrome: the whole site in black and bone";
       mono.append(svg("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 3v18M12 8h4M12 12h5M12 16h4")); mono.onclick = () => { monoToggle(); draw(); };
       top.append(svg(ICON.search), input, el("kbd", null, "Esc"), mono, shut);
       const body = el("div", "scroll"), foot = el("div", "foot");
-      foot.append(el("span", null, customers ? `${customers.length.toLocaleString("id-ID")} pelanggan · ${ago(custAt)}` : "Daftar pelanggan belum dimuat"), el("span", null, invoices ? `Invoice ${MONTHS_ID[Number(invKey.split("-")[2]) - 1]} tersimpan` : "Invoice: buka Invoices sekali"));
+      foot.append(el("span", null, customers ? `${customers.length.toLocaleString("id-ID")} customers · ${ago(custAt)}` : "Customer list not loaded"), el("span", null, invoices ? `Invoices ${MONTHS_ID[Number(invKey.split("-")[2]) - 1]} kept` : "Invoices: open Invoices once"));
       // the Dock's version, as Tampermonkey installed it (its GM_info is there even without grants)
-      const ver = typeof GM_info !== "undefined" ? GM_info.script?.version : ""; if (ver) { const v = el("span", "ver", `v${ver}`); v.title = "Versi Dock: Tampermonkey → Check for userscript updates mengambil yang terbaru"; foot.append(v); }
+      const ver = typeof GM_info !== "undefined" ? GM_info.script?.version : ""; if (ver) { const v = el("span", "ver", `v${ver}`); v.title = "Dock version: Tampermonkey → Check for userscript updates gets the newest"; foot.append(v); }
       const was = document.activeElement, keep = was === document.body || !was || panel.contains(was); // focus was in the Dock: the new box takes it
       panel.replaceChildren(top, body, foot);
       drawBody();
@@ -6107,11 +6107,11 @@
     // place, and a map open full screen stays open and takes the new data instead of closing under you
     let mapWas = null;
     const viewSig = () => JSON.stringify([view.mode || null, view.card?.username || null, view.nas || null, view.inc || null, view.pon || null, view.modem || null]);
-    // "Lainnya": the less used buttons of a place, folded behind one toggle (open stays open for that ticket or card)
+    // "More": the less used buttons of a place, folded behind one toggle (open stays open for that ticket or card)
     const moreOpen = new Set();
     function moreActs(acts, list, key) {
       if (!list.length) return;
-      const on = moreOpen.has(key), t = el("button", "btn more-t", on ? "Lainnya ▴" : "Lainnya ▾"); t.type = "button"; t.setAttribute("aria-expanded", String(on));
+      const on = moreOpen.has(key), t = el("button", "btn more-t", on ? "More ▴" : "More ▾"); t.type = "button"; t.setAttribute("aria-expanded", String(on));
       t.onclick = () => { if (moreOpen.has(key)) moreOpen.delete(key); else moreOpen.add(key); const was = panel?.querySelector(".scroll")?.scrollTop; drawBody(); const sc = panel?.querySelector(".scroll"); if (sc && was != null) sc.scrollTop = was; };
       acts.append(t); if (on) acts.append(...list);
     }
@@ -6119,15 +6119,15 @@
     function topBox() {
       const i = panel?.querySelector(".top input"); if (!i) return;
       const tk = view.mode === "tickets", want = tk ? ntState.q : view.q;
-      i.placeholder = tk ? "Cari tiket: nomor, nama, masalah…" : "Pelanggan, SN modem, halaman atau alat…";
-      i.setAttribute("aria-label", tk ? "Cari tiket Tim NOC" : "Cari di Dock");
+      i.placeholder = tk ? "Search tickets: number, name, problem…" : "Customer, modem SN, page or tool…";
+      i.setAttribute("aria-label", tk ? "Search Tim NOC's tickets" : "Search the Dock");
       if (i.value !== want) i.value = want;
     }
     // no customer list in this browser yet: one button that loads it (LDN Radius → Pelanggan keeps it here as it loads)
     function custLoad() {
-      const box = el("div", "note cust-load"), b = el("button", "btn primary", "Muat daftar pelanggan"); b.type = "button";
-      b.onclick = () => { b.disabled = true; b.textContent = "Membuka LDN Radius…"; go("/ldn-radius"); };
-      box.append(el("p", null, "Daftar pelanggan belum ada di browser ini. Sekali muat (sekitar 30 dtk) lalu pencarian pelanggan jalan instan, dan diperbarui sendiri."), b);
+      const box = el("div", "note cust-load"), b = el("button", "btn primary", "Load the customer list"); b.type = "button";
+      b.onclick = () => { b.disabled = true; b.textContent = "Opening LDN Radius…"; go("/ldn-radius"); };
+      box.append(el("p", null, "This browser has no customer list yet. Load it once (about 30 s) and customer search is instant from then on, kept up to date by itself."), b);
       return box;
     }
     let bodySig = null; // the view the rows last came in for: the same view again redraws without motion
@@ -6144,7 +6144,7 @@
       if (panel.classList.toggle("wide", view.mode === "bulk") !== panel.classList.contains("was-wide")) { panel.classList.toggle("was-wide"); place(); }
       if (view.mode === "bulk") { parts.push(bulkView()); body.replaceChildren(...parts); items = []; return bulkDraw(); }
       if (view.card) parts.push(cardView(view.card));
-      else if (view.modem) { const w = el("div", "card"), back = el("button", "back", "← Kembali"); back.type = "button"; back.onclick = () => { view.modem = null; drawBody(); };
+      else if (view.modem) { const w = el("div", "card"), back = el("button", "back", "← Back"); back.type = "button"; back.onclick = () => { view.modem = null; drawBody(); };
         w.append(back, modemBox(view.modem, null)); parts.push(w); }
       else if (view.mode === "radar") parts.push(...radarView());
       else if (view.mode === "signal") parts.push(...signalView());
@@ -6166,70 +6166,70 @@
       const out = [...incidentRows()];
       if (customers) {
         const on = customers.filter((r) => r.online && !r.isolir).length, iso = customers.filter((r) => r.isolir).length;
-        const e = el("div", "eyebrow"); e.append("Pelanggan ", el("b", null, ago(custAt))); out.push(e);
+        const e = el("div", "eyebrow"); e.append("Customers ", el("b", null, ago(custAt))); out.push(e);
         const s = el("div", "stats");
-        for (const [cls, n, l] of [["", customers.length, "pelanggan"], ["on", on, "online"], ["iso", iso, "isolir"]]) { const d = el("div", `stat ${cls} rise`); d.append(el("b", null, k(n)), el("span", null, l)); s.append(d); }
+        for (const [cls, n, l] of [["", customers.length, "customers"], ["on", on, "online"], ["iso", iso, "isolir"]]) { const d = el("div", `stat ${cls} rise`); d.append(el("b", null, k(n)), el("span", null, l)); s.append(d); }
         out.push(s);
       }
-      const e2 = el("div", "eyebrow"); e2.append("Buka"); out.push(e2);
+      const e2 = el("div", "eyebrow"); e2.append("Go to"); out.push(e2);
       const g = el("div", "grid");
       SHORTCUTS.forEach(([label, path, icon], i) => { const t = el("button", "tile rise"); t.type = "button"; t.style.setProperty("--i", String(i)); t.append(svg(icon), label);
         t.onclick = path === "/customer-map" ? () => { view.mode = "map"; view.mapFull = true; view.card = null; drawBody(); } : () => go(path); g.append(t); }); // Map Terpadu: the Dock's own map
       out.push(g);
-      const e4 = el("div", "eyebrow"); e4.append("Alat"); out.push(e4, jagaItem(0), radarItem(1), ntToolItem(2), historyItem(3), journalItem(4), boardItem(5, "pon"), boardItem(6, "signal"), boardItem(7, "health"), spkToolItem(8, "bulk"), spkToolItem(9, "review")); // Bulk Lunas shows when searched (or a list is pasted)
+      const e4 = el("div", "eyebrow"); e4.append("Tools"); out.push(e4, jagaItem(0), radarItem(1), ntToolItem(2), historyItem(3), journalItem(4), boardItem(5, "pon"), boardItem(6, "signal"), boardItem(7, "health"), spkToolItem(8, "bulk"), spkToolItem(9, "review")); // Bulk Lunas shows when searched (or a list is pasted)
       const recent = ls.get(RECENT, []).map((u) => customers?.find((r) => r.username === u)).filter(Boolean);
-      if (recent.length) { const e3 = el("div", "eyebrow"); e3.append("Pelanggan terakhir"); out.push(e3, ...recent.slice(0, 5).map(custItem)); }
+      if (recent.length) { const e3 = el("div", "eyebrow"); e3.append("Recent customers"); out.push(e3, ...recent.slice(0, 5).map(custItem)); }
       if (!customers) out.push(custLoad());
       return out;
     }
     function resultsView(q) {
       const sn = snLike(q), out = [], cs = sn ? findCustomers(q).filter((r) => r._hay.includes(fold(q))) : findCustomers(q), ps = sn ? [] : findPages(q);
-      if (cs.length) { const e = el("div", "eyebrow"); e.append("Pelanggan"); out.push(e, ...cs.map(custItem)); }
-      if (ps.length) { const e = el("div", "eyebrow"); e.append("Halaman"); out.push(e, ...ps.map(pageItem)); }
+      if (cs.length) { const e = el("div", "eyebrow"); e.append("Customers"); out.push(e, ...cs.map(custItem)); }
+      if (ps.length) { const e = el("div", "eyebrow"); e.append("Pages"); out.push(e, ...ps.map(pageItem)); }
       if (sn) {
-        if (onts && acs) { const ms = findModems(q); if (ms.length) { const e = el("div", "eyebrow"); e.append("Modem"); out.unshift(e, ...ms.map(modemItem)); } }
-        else { out.push(el("p", "note ld", "Mencari modem di OLT…")); Promise.all([ontIndex(), acsIndex()]).then(() => { if (view.q === q && !view.card) drawBody(); }); }
+        if (onts && acs) { const ms = findModems(q); if (ms.length) { const e = el("div", "eyebrow"); e.append("Modems"); out.unshift(e, ...ms.map(modemItem)); } }
+        else { out.push(el("p", "note ld", "Looking modems up on the OLTs…")); Promise.all([ontIndex(), acsIndex()]).then(() => { if (view.q === q && !view.card) drawBody(); }); }
       }
       const tool = /^(bul|lun|bay|tan|pay|mas|mar)/.test(fold(q)), net = /^(rad|out|gan|mat|rou|off|jar|dow|put)/.test(fold(q));
       const sig = /^(sig|sin|red|rx|lem|wea|dbm|red)/.test(fold(q)), pn = /^(pon|odp|spl|olt|lin)/.test(fold(q)), hl = /^(dat|hea|sta|pol|wro|sal|kes)/.test(fold(q));
       const hs = /^(his|riw|sej|ula|rep|ser)/.test(fold(q)), sb = /^(spk|bul|akt|tar|tia|cek|wor|pla|buat)/.test(fold(q)), rq = /^(rev|app|set|que|ver|lap|qc|per)/.test(fold(q));
       if (sb || rq) { const e = el("div", "eyebrow"); e.append("SPK tools"); out.push(e); if (sb) out.push(spkToolItem(0, "bulk")); if (rq) out.push(spkToolItem(1, "review")); }
-      if (tool || net || sig || pn || hl || hs) { const e = el("div", "eyebrow"); e.append("Alat"); out.push(e); if (net) out.push(radarItem(0)); if (net || hs) out.push(historyItem(0)); if (pn) out.push(boardItem(1, "pon")); if (sig) out.push(boardItem(2, "signal")); if (hl) out.push(boardItem(3, "health")); if (tool) out.push(toolItem(4)); }
-      if (!cs.length && !ps.length && !tool && !net && !sig && !pn && !hl && !sb && !rq && !hs && !snLike(q)) out.push(customers ? el("p", "note", "Tidak ada yang cocok dengan semua kata itu.") : custLoad());
+      if (tool || net || sig || pn || hl || hs) { const e = el("div", "eyebrow"); e.append("Tools"); out.push(e); if (net) out.push(radarItem(0)); if (net || hs) out.push(historyItem(0)); if (pn) out.push(boardItem(1, "pon")); if (sig) out.push(boardItem(2, "signal")); if (hl) out.push(boardItem(3, "health")); if (tool) out.push(toolItem(4)); }
+      if (!cs.length && !ps.length && !tool && !net && !sig && !pn && !hl && !sb && !rq && !hs && !snLike(q)) out.push(customers ? el("p", "note", "Nothing matches all of those words.") : custLoad());
       return out;
     }
     function cardView(r) {
       const wrap = el("div", "card");
-      const back = el("button", "back", "← Kembali"); back.type = "button"; back.onclick = () => { view.card = null; drawBody(); panel.querySelector("input")?.focus(); };
-      const who = el("div", "who rise"); const pill = el("span", "pill"); pill.append(el("span", `dot ${r.outside ? "outside" : state(r)}`), r.outside ? "Tidak ada di RADIUS" : r.isolir ? "Isolir" : stuckSince(r) ? `Unknown since ${hhmm(stuckSince(r))}` : r.online ? "Online" : "Offline");
+      const back = el("button", "back", "← Back"); back.type = "button"; back.onclick = () => { view.card = null; drawBody(); panel.querySelector("input")?.focus(); };
+      const who = el("div", "who rise"); const pill = el("span", "pill"); pill.append(el("span", `dot ${r.outside ? "outside" : state(r)}`), r.outside ? "Not in RADIUS" : r.isolir ? "Isolir" : stuckSince(r) ? `Unknown since ${hhmm(stuckSince(r))}` : r.online ? "Online" : "Offline");
       if (!r.isolir && stuckSince(r)) pill.title = `${r.router} stopped reporting sessions at ${hhmm(stuckSince(r))}, so whether this customer is online isn't known (the ERP still says ${r.online ? "online" : "offline"}).`;
       who.append(el("h3", null, r.nama || r.username), pill);
       const facts = el("dl", "facts rise"); facts.style.setProperty("--i", "1");
       const fact = (label, value, opts = {}) => { if (!value) return; const dd = el("dd", opts.mono ? "mono" : null, value);
-        if (opts.copy) { const c = el("button", "copy", "Salin"); c.type = "button"; c.onclick = () => copy(String(value), c); dd.append(c); }
+        if (opts.copy) { const c = el("button", "copy", "Copy"); c.type = "button"; c.onclick = () => copy(String(value), c); dd.append(c); }
         if (opts.link) { const a = el("a", "copy", opts.link[0]); a.href = opts.link[1]; a.target = "_blank"; a.rel = "noreferrer"; dd.append(a); }
         facts.append(el("dt", null, label), dd); };
       fact("Username", r.username, { mono: true, copy: true });
-      fact("Telepon", r.phone, { mono: true, copy: true, link: wa(r.phone) ? ["WhatsApp", wa(r.phone)] : null });
-      fact("Alamat", r.address); fact("Area", [r.desa, r.kecamatanErp].filter(Boolean).join(", "));
-      fact("Paket", r.paket); fact("Router", r.router); fact("IP", r.ip, { mono: true, copy: true });
-      fact("Aktif sejak", r.tglAktif && !isNaN(new Date(r.tglAktif)) ? new Date(r.tglAktif).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : r.tglAktif); fact("Kedaluwarsa", r.expirasi && !isNaN(new Date(r.expirasi)) ? new Date(r.expirasi).toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : r.expirasi); fact("ONT", r.ontSerial, { mono: true, copy: true }); fact("Partner", r.mitra);
+      fact("Phone", r.phone, { mono: true, copy: true, link: wa(r.phone) ? ["WhatsApp", wa(r.phone)] : null });
+      fact("Address", r.address); fact("Area", [r.desa, r.kecamatanErp].filter(Boolean).join(", "));
+      fact("Plan", r.paket); fact("Router", r.router); fact("IP", r.ip, { mono: true, copy: true });
+      fact("Active since", r.tglAktif && !isNaN(new Date(r.tglAktif)) ? new Date(r.tglAktif).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : r.tglAktif); fact("Expires", r.expirasi && !isNaN(new Date(r.expirasi)) ? new Date(r.expirasi).toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : r.expirasi); fact("ONT", r.ontSerial, { mono: true, copy: true }); fact("Partner", r.mitra);
       const tech = techBox(r);
       const acts = el("div", "actions rise"); acts.style.setProperty("--i", "2");
       const act = (label, fn, primary) => { const b = el("button", `btn${primary ? " primary" : ""}`, label); b.type = "button"; b.onclick = fn; acts.append(b); };
       // one primary (a disturbance needs a ticket), the everyday ones beside it, the rest under Lainnya
-      act("Buat tiket", () => openTicket(r), true); if (digits(r.phone)) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.title = "Chat WhatsApp-nya, di panel ini"; ch.onclick = () => chatWith(r.nama || r.username, r.phone, ch); acts.append(ch); }
-      act("Remote ↗", () => remoteGo(r)); act("Buka di LDN", () => openIn.ldn(r));
+      act("Open ticket", () => openTicket(r), true); if (digits(r.phone)) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.title = "Their WhatsApp chat, in a panel here"; ch.onclick = () => chatWith(r.nama || r.username, r.phone, ch); acts.append(ch); }
+      act("Remote ↗", () => remoteGo(r)); act("Open in LDN", () => openIn.ldn(r));
       const more = [], extra = (label, fn) => { const b = el("button", "btn", label); b.type = "button"; b.onclick = fn; more.push(b); };
       extra("Invoices", () => openIn.invoices(r)); extra("Map Terpadu", () => openIn.map(r)); extra("Master", () => openIn.master(r));
       const loc = where(r); if (loc) { const a = el("a", "btn", "Google Maps"); a.href = `https://www.google.com/maps?q=${loc.lat},${loc.lng}`; a.target = "_blank"; a.rel = "noreferrer"; more.push(a); }
       const link = linkBox(r), lb = el("button", "btn", "1× link"); lb.type = "button"; lb.onclick = () => link.send();
-      lb.title = !r.customerDocId ? "Daftar pelanggan perlu diperbarui (LDN → Pelanggan → Update)" : !digits(r.phone) ? "Tidak ada nomor telepon: ERP butuh nomor untuk mengirim link" : "Buat link login sekali klik dan kirim lewat WhatsApp, seperti di Master Pelanggan";
+      lb.title = !r.customerDocId ? "Needs the customer list refreshed (LDN → Pelanggan → Update)" : !digits(r.phone) ? "No phone number: the ERP needs one to send the link" : "Make the one-click login link and send it on WhatsApp, as Master Pelanggan does";
       lb.disabled = !r.customerDocId || !digits(r.phone); more.push(lb); moreActs(acts, more, `card${r.username}`);
       const bill = payBox(r); billDraw(bills.get(r.username));
       if (r.outside) { // in the ERP, not in LDN RADIUS: say so first; the line readings come from RADIUS, so they're left out
         const n = el("p", "outside-note rise");
-        n.append(el("b", null, "Tidak ada di LDN RADIUS. "), `The ERP has them as ${r.outside}${r.syncedAt ? `, last synced to RADIUS ${new Date(r.syncedAt).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}` : ", never synced to RADIUS"}, so they can't log in and there's no line data here. To put them back: LDN Radius → "SATU KLIK: dorong pelanggan ERP yang BELUM sinkron → LDN", or save the customer again in Master.`);
+        n.append(el("b", null, "Not in LDN RADIUS. "), `The ERP has them as ${r.outside}${r.syncedAt ? `, last synced to RADIUS ${new Date(r.syncedAt).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}` : ", never synced to RADIUS"}, so they can't log in and there's no line data here. To put them back: LDN Radius → "SATU KLIK: dorong pelanggan ERP yang BELUM sinkron → LDN", or save the customer again in Master.`);
         wrap.append(back, who, n, facts, tech, acts, link, bill, modemBox(`u:${r.username}`, r)); return wrap;
       }
       wrap.append(back, who, facts, tech, acts, link, answerBox(r), forensicBox(r), trafficBox(r), pathBox(r), bill, modemBox(`u:${r.username}`, r), nearView(r));
@@ -6242,17 +6242,17 @@
     function linkBox(r) {
       const box = el("div", "near webbox"), u = lower(r.username); linkBoxes.set(u, box);
       const draw = () => { box.replaceChildren(); const s = links.get(u); if (!s) return;
-        const e = el("div", "eyebrow"); e.append("Link login sekali klik"); box.append(e);
-        if (s.busy) { box.append(el("p", "note ld", "Membuat link dan mengirim lewat WhatsApp…")); return; }
-        if (s.err) { box.append(el("p", "note warn", `Link gagal dibuat: ${s.err}`)); return; }
+        const e = el("div", "eyebrow"); e.append("One-click login link"); box.append(e);
+        if (s.busy) { box.append(el("p", "note ld", "Making the link and sending it on WhatsApp…")); return; }
+        if (s.err) { box.append(el("p", "note warn", `Couldn't make the link: ${s.err}`)); return; }
         const j = s.j, msg = j.waMessageText || j.magicLink, to = String(j.phoneE164 || "").replace(/\D/g, "");
-        box.append(el("p", j.waSent ? "note" : "note warn", j.waSent ? `Terkirim lewat WhatsApp ke ${j.phone || r.phone}.` : `Gateway WhatsApp gagal, kirim sendiri. ${j.waError || ""}`.trim()));
-        const facts = el("dl", "facts"), fact = (label, v) => { if (!v) return; const dd = el("dd", "mono", v), c = el("button", "copy", "Salin"); c.type = "button"; c.onclick = () => copy(String(v), c); dd.append(c); facts.append(el("dt", null, label), dd); };
+        box.append(el("p", j.waSent ? "note" : "note warn", j.waSent ? `Sent on WhatsApp to ${j.phone || r.phone}.` : `WhatsApp gateway failed, send it yourself. ${j.waError || ""}`.trim()));
+        const facts = el("dl", "facts"), fact = (label, v) => { if (!v) return; const dd = el("dd", "mono", v), c = el("button", "copy", "Copy"); c.type = "button"; c.onclick = () => copy(String(v), c); dd.append(c); facts.append(el("dt", null, label), dd); };
         fact("Link", j.magicLink); fact("Username", j.credentials?.username || j.phone); fact("Password", j.credentials?.password); box.append(facts);
         const acts = el("div", "actions"), btn = (label, fn, cls = "btn") => { const b = el("button", cls, label); b.type = "button"; b.onclick = () => fn(b); acts.append(b); };
         if (to && msg && !j.waSent) { const a = el("a", "btn primary", "WhatsApp ↗"); a.href = `https://wa.me/${to}?text=${encodeURIComponent(msg)}`; a.target = "_blank"; a.rel = "noreferrer noopener"; acts.append(a); }
-        btn("Salin link", (b) => copy(j.magicLink, b)); if (j.waMessageText) btn("Salin pesan", (b) => copy(j.waMessageText, b));
-        if (!j.waSent) btn("Coba WhatsApp lagi", () => box.send());
+        btn("Copy link", (b) => copy(j.magicLink, b)); if (j.waMessageText) btn("Copy message", (b) => copy(j.waMessageText, b));
+        if (!j.waSent) btn("Try WhatsApp again", () => box.send());
         box.append(acts); };
       box.send = async () => {
         if (links.get(u)?.busy) return; links.set(u, { busy: true }); draw();
@@ -6267,11 +6267,11 @@
     const radText = (m) => (m < 1000 ? `${m} m` : `${m / 1000} km`.replace(".", ","));
     function nearView(r) {
       const box = el("div", "near rise"); box.style.setProperty("--i", "3");
-      const head = el("div", "row"), e = el("div", "eyebrow"); e.style.margin = "0"; e.append("Sekitar");
+      const head = el("div", "row"), e = el("div", "eyebrow"); e.style.margin = "0"; e.append("Nearby");
       const seg = el("div", "seg"); for (const m of RADII) { const b = el("button", null, radText(m)); b.type = "button"; b.setAttribute("aria-pressed", String(view.radius === m)); b.onclick = () => { view.radius = m; view.zoom = 0; drawBody(); }; seg.append(b); }
       head.append(e, seg); box.append(head);
       const n = nearby(r, view.radius);
-      if (!n) { box.append(el("p", "note", customers && !("lat" in r) ? "Locations arrive with the next refresh of the customer list (LDN → Pelanggan → Update)." : "Lokasi pelanggan ini belum tersimpan.")); return box; }
+      if (!n) { box.append(el("p", "note", customers && !("lat" in r) ? "Locations arrive with the next refresh of the customer list (LDN → Pelanggan → Update)." : "This customer has no location saved.")); return box; }
       // open full screen, the map stays through the Dock's refresh (as the Network map does), drawn with the new data;
       // the card gets a spot where it goes back to
       const key = `near:${r.username}`, old = mapWas?.get(key), full = old?.classList.contains("full");
@@ -6368,8 +6368,8 @@
         d.onmouseenter = () => { tip.textContent = name; tip.style.left = d.style.left; tip.style.top = d.style.top; tip.classList.toggle("low", py - top < 34); tip.hidden = false; d.classList.add("hl"); };
         d.onmouseleave = () => { tip.hidden = true; d.classList.remove("hl"); };
         d.onclick = () => open(z0); return d; });
-      const zoom = el("div", "zoom"), full = box.classList.contains("full"), fs = el("button", null, full ? "⤡" : "⤢"); fs.type = "button"; fs.title = full ? "Kembali (F atau Esc)" : "Layar penuh (F)"; fs.onclick = () => toggleFull(box); zoom.append(fs);
-      for (const [t, dz, label] of [["+", 1, "Perbesar"], ["−", -1, "Perkecil"]]) { const bt = el("button", null, t); bt.type = "button"; bt.setAttribute("aria-label", label);
+      const zoom = el("div", "zoom"), full = box.classList.contains("full"), fs = el("button", null, full ? "⤡" : "⤢"); fs.type = "button"; fs.title = full ? "Back (F or Esc)" : "Full screen (F)"; fs.onclick = () => toggleFull(box); zoom.append(fs);
+      for (const [t, dz, label] of [["+", 1, "Zoom in"], ["−", -1, "Zoom out"]]) { const bt = el("button", null, t); bt.type = "button"; bt.setAttribute("aria-label", label);
         bt.disabled = (dz > 0 && z >= T.max) || (dz < 0 && z <= 8); bt.onclick = () => { box.zoom = (box.zoom || 0) + dz; box.redraw(); }; zoom.append(bt); }
       zoom.append(recentre(box), rxButton(box), baseButton(box, kind), techButton(box), spkButton(box), shareButton(box));
       box.classList.toggle("sat", kind === "sat"); box.classList.toggle("carto", carto);
@@ -6425,9 +6425,9 @@
       if (box.ponSet) box.pon(box.ponSet);
       const me = el("span", "mdot me"); me.style.left = `${hx}px`; me.style.top = `${hy}px`;
       const zoom = el("div", "zoom");
-      const full = box.classList.contains("full"), fs = el("button", null, full ? "⤡" : "⤢"); fs.type = "button"; fs.title = full ? "Kembali (F atau Esc)" : "Layar penuh (F)";
-      fs.setAttribute("aria-label", full ? "Keluar layar penuh" : "Layar penuh"); fs.onclick = () => toggleFull(box); zoom.append(fs);
-      for (const [t, dz, label] of [["+", 1, "Perbesar"], ["−", -1, "Perkecil"]]) { const b = el("button", null, t); b.type = "button"; b.setAttribute("aria-label", label);
+      const full = box.classList.contains("full"), fs = el("button", null, full ? "⤡" : "⤢"); fs.type = "button"; fs.title = full ? "Back (F or Esc)" : "Full screen (F)";
+      fs.setAttribute("aria-label", full ? "Leave full screen" : "Full screen"); fs.onclick = () => toggleFull(box); zoom.append(fs);
+      for (const [t, dz, label] of [["+", 1, "Zoom in"], ["−", -1, "Zoom out"]]) { const b = el("button", null, t); b.type = "button"; b.setAttribute("aria-label", label);
         b.disabled = (dz > 0 && z >= T.max) || (dz < 0 && z <= 10); b.onclick = () => { view.zoom = (view.zoom || 0) + dz; tileMap(box, r, n, radius, rows); }; zoom.append(b); }
       zoom.append(recentre(box), rxButton(box), baseButton(box, kind), techButton(box), spkButton(box), shareButton(box)); // SPK here too, as on the area maps
       // full screen hides the card's radius buttons, so the map gets its own (the card follows)
@@ -6508,7 +6508,7 @@
         e.preventDefault(); acc += e.deltaY;
         if (Math.abs(acc) < 40 || Date.now() - last < 180) return; // a touchpad sends many small steps
         const dz = acc < 0 ? 1 : -1; acc = 0; last = Date.now();
-        const btn = box.querySelector(`.zoom button[aria-label="${dz > 0 ? "Perbesar" : "Perkecil"}"]`), g = box.geo;
+        const btn = box.querySelector(`.zoom button[aria-label="${dz > 0 ? "Zoom in" : "Zoom out"}"]`), g = box.geo;
         if (!btn || btn.disabled) return;
         if (g) { const r = box.getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2, ns = g.size * 2 ** dz;
           box.ctr = [(g.cx + dx) / g.size - dx / ns, (g.cy + dy) / g.size - dy / ns]; }
@@ -6662,13 +6662,13 @@
       const draw = (list) => {
         const all = list.map((t) => ({ t, d: metres({ lat, lng }, t.p), age: Date.now() - t.seen })).sort((a, b) => a.d - b.d);
         const recent = all.filter((x) => x.age < 2 * 3600000), pick = (recent.length ? recent : all).slice(0, 3); if (!pick.length) return box.replaceChildren();
-        const head = el("div", "eyebrow"); head.style.margin = "10px 0 6px"; head.append("Terdekat sekarang", el("b", null, recent.length ? " · terlihat 2 jam terakhir" : " · tidak ada yang terlihat 2 jam terakhir, posisi terakhir"));
+        const head = el("div", "eyebrow"); head.style.margin = "10px 0 6px"; head.append("Nearest now", el("b", null, recent.length ? " · seen in the last 2 hours" : " · none seen in 2 hours, last known"));
         box.replaceChildren(head, ...pick.map(({ t, d, age }) => { const row = el("div", "team");
           row.append(el("span", `tag k-tech${age < 15 * 60000 ? " live" : ""}`, far(d)), el("b", null, titleCase(t.name)), el("span", "sub", `${t.role} · ${techAge(age)}`)); return row; }));
       };
       if (tekList) draw(tekList); techList().then(draw).catch(() => {});
     }
-    const techAge = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 1 ? "baru saja" : m < 60 ? `${m} mnt lalu` : `${Math.round(m / 60)} jam lalu`; };
+    const techAge = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
     const far = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace(".", ",")} km`);
     // the layer: `at` places a {lat,lng} in the map's pixels, `from` (optional) is the customer, `tip` the map's tooltip
     function techLayer(box, at, w, h, tip, from) {
