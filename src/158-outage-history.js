@@ -31,8 +31,10 @@
     function historyView() {
       const out = [], head = el("div", "rhead"), eb = el("div", "eyebrow"); eb.style.margin = "10px 6px 6px"; eb.append("Riwayat gangguan");
       const days = view.histDays || 30, seg = el("div", "tools");
-      for (const d of [7, 30, 90]) { const b = el("button", `btn${d === days ? " primary" : ""}`, `${d} days`); b.type = "button"; b.onclick = () => { view.histDays = d; drawBody(); }; seg.append(b); }
-      head.append(eb, seg); out.push(head);
+      for (const d of [7, 30, 90]) { const b = el("button", `btn${d === days ? " primary" : ""}`, `${d} hari`); b.type = "button"; b.onclick = () => { view.histDays = d; drawBody(); }; seg.append(b); }
+      head.append(eb, seg);
+      const back = el("button", "back", "← Kembali"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
+      out.push(head, back);
       if (!incidents) { out.push(el("p", "note ld", "Reading the incident log…")); incList().then(() => view.mode === "history" && drawBody()); return out; }
       const since = Date.now() - days * 86400000, { events, map } = histEvents(incidents, since);
       const first = Math.min(...incidents.map((i) => i.start)), kept = Number.isFinite(first) ? Math.round((Date.now() - first) / 86400000) : 0;

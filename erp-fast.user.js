@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.54.0
+// @version      3.54.1
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -3197,11 +3197,13 @@
       if (view.nas) return [routerView(view.nas)];
       if (view.topoEdit) return [topoEditor(() => { view.topoEdit = false; drawBody(); })];
       const out = [], head = el("div", "rhead"), e = el("div", "eyebrow"); e.style.margin = "10px 6px 6px"; e.append("Radar gangguan");
-      const tools = el("div", "tools"), again = el("button", "btn", "Check now"); again.type = "button";
-      again.onclick = async () => { again.disabled = true; again.textContent = "Checking…"; await radarTick(true); drawBody(); };
+      const tools = el("div", "tools"), again = el("button", "btn", "Cek sekarang"); again.type = "button";
+      again.onclick = async () => { again.disabled = true; again.textContent = "Mengecek…"; await radarTick(true); drawBody(); };
       const mapBtn = el("button", "btn", topology().names.size ? "Topology" : "Add topology"); mapBtn.type = "button"; mapBtn.title = "The links between routers, so an outage is traced to where it starts";
       mapBtn.onclick = () => { view.topoEdit = true; drawBody(); };
-      tools.append(radar?.at ? `checked ${ago(radar.at)}` : "", mapBtn, again); head.append(e, tools); out.push(head);
+      tools.append(radar?.at ? `dicek ${ago(radar.at)}` : "", mapBtn, again); head.append(e, tools);
+      const back = el("button", "back", "← Kembali"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
+      out.push(head, back);
       if (radarOff) { out.push(el("p", "note late", radarOff)); if (!radar) return out; }
       if (!radar) { out.push(el("p", "note ld", "Reading the routers…")); radarTick(true); return out; }
       radarDrawn = radar.at;
@@ -3579,8 +3581,10 @@
     function historyView() {
       const out = [], head = el("div", "rhead"), eb = el("div", "eyebrow"); eb.style.margin = "10px 6px 6px"; eb.append("Riwayat gangguan");
       const days = view.histDays || 30, seg = el("div", "tools");
-      for (const d of [7, 30, 90]) { const b = el("button", `btn${d === days ? " primary" : ""}`, `${d} days`); b.type = "button"; b.onclick = () => { view.histDays = d; drawBody(); }; seg.append(b); }
-      head.append(eb, seg); out.push(head);
+      for (const d of [7, 30, 90]) { const b = el("button", `btn${d === days ? " primary" : ""}`, `${d} hari`); b.type = "button"; b.onclick = () => { view.histDays = d; drawBody(); }; seg.append(b); }
+      head.append(eb, seg);
+      const back = el("button", "back", "← Kembali"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
+      out.push(head, back);
       if (!incidents) { out.push(el("p", "note ld", "Reading the incident log…")); incList().then(() => view.mode === "history" && drawBody()); return out; }
       const since = Date.now() - days * 86400000, { events, map } = histEvents(incidents, since);
       const first = Math.min(...incidents.map((i) => i.start)), kept = Number.isFinite(first) ? Math.round((Date.now() - first) / 86400000) : 0;
@@ -7230,6 +7234,8 @@
         panel.querySelector("input")?.focus(); return; // the key then lands in the box
       }
       if (e.key === "Escape" && view.mode === "tickets" && !view.card && ntState.q) { e.preventDefault(); ntState.q = ""; drawBody(); return; } // first Esc: clear the filter
+      // Esc in Riwayat gangguan, Jam jaga or Tiket NOC goes back to the Dock's home (closing would reopen right there)
+      if (e.key === "Escape" && /^(history|jaga|tickets)$/.test(view.mode || "") && !view.card) { e.preventDefault(); view.mode = null; drawBody(); panel.querySelector("input")?.focus(); return; }
       if (e.key === "Escape") { e.preventDefault(); if (view.mode === "bulk" && bulk?.phase !== "paying") { view.mode = null; drawBody(); panel.querySelector("input")?.focus(); } else if (view.modem && !view.card) { view.modem = null; drawBody(); panel.querySelector("input")?.focus(); } else if ((view.mode === "signal" || view.mode === "pon" || view.mode === "health" || view.mode === "map" || view.mode === "incident" || view.mode === "journal") && !view.card) { if (view.pon) { view.pon = null; if (view.from) { view.mode = view.from; view.from = null; } } else view.mode = null; drawBody(); panel.querySelector("input")?.focus(); } else if (view.mode === "radar" && !view.card) { if (view.nas) view.nas = null; else view.mode = null; drawBody(); panel.querySelector("input")?.focus(); } else if (view.card) { view.card = null; drawBody(); panel.querySelector("input")?.focus(); } else { close(); fab?.focus(); } }
       else if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? "") && document.activeElement !== panel.querySelector(".top input")) return; // a form field in the Dock keeps its keys
       else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && items.length) { e.preventDefault(); view.sel = (view.sel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
