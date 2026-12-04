@@ -29,7 +29,7 @@
       return { events: events.filter((e) => e.end > since), map };
     }
     function historyView() {
-      const out = [], head = el("div", "rhead"), eb = el("div", "eyebrow"); eb.style.margin = "10px 6px 6px"; eb.append("Outage history");
+      const out = [], head = el("div", "rhead"), eb = el("div", "eyebrow"); eb.style.margin = "10px 6px 6px"; eb.append("Riwayat gangguan");
       const days = view.histDays || 30, seg = el("div", "tools");
       for (const d of [7, 30, 90]) { const b = el("button", `btn${d === days ? " primary" : ""}`, `${d} days`); b.type = "button"; b.onclick = () => { view.histDays = d; drawBody(); }; seg.append(b); }
       head.append(eb, seg); out.push(head);
@@ -80,6 +80,6 @@
     }
     function historyItem(i) {
       const b = el("button", "item rise"); b.type = "button"; b.style.setProperty("--i", String(i));
-      b.append(svg("M12 7v5l3 2M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4"), el("span", "t", "Outage history"), el("span", "r", "Riwayat"), el("span", "s", "Where and when outages keep happening, traced with the network map"));
+      b.append(svg("M12 7v5l3 2M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4"), el("span", "t", "Riwayat gangguan"), el("span", "r", ""), el("span", "s", "Di mana dan kapan gangguan berulang, ditelusuri dengan peta jaringan"));
       b.onclick = () => { view.mode = "history"; view.card = null; drawBody(); }; return b;
     }

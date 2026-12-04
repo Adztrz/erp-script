@@ -53,7 +53,7 @@
       if (bulk.el) return bulk.el;
       const wrap = el("div", "bulk");
       const head = el("div", "head"), e = el("div", "eyebrow"); e.append("Bulk Lunas");
-      const back = el("button", "back", "← Back"); back.type = "button"; back.onclick = () => { view.mode = null; drawBody(); panel.querySelector("input")?.focus(); };
+      const back = el("button", "back", "← Kembali"); back.type = "button"; back.onclick = () => { view.mode = null; drawBody(); panel.querySelector("input")?.focus(); };
       head.append(e, back);
       const ta = el("textarea", "field"); ta.placeholder = "Paste usernames, names with their village, or a WhatsApp chat"; ta.setAttribute("aria-label", "Usernames"); ta.spellcheck = false;
       ta.onpaste = () => setTimeout(() => find(), 0);

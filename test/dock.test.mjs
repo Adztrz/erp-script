@@ -51,8 +51,11 @@ test("replay: who was down at a past time", () => {
   assert.equal(at(0.5), "a,b");  // x back, b down an hour ago
 });
 
-test("down for: minutes, hours, days", () => {
-  const { lama } = load(dock, ["lama"]);
+test("down for: minutes, hours, days (the Dock's one time format)", () => {
+  const { lama, durText, ago } = load(dock, ["durText", "ago", "lama"]);
+  assert.equal(durText(90 * 60000), "2 jam");
+  assert.equal(ago(Date.now() - 10000), "baru saja");
+  assert.equal(ago(Date.now() - 5 * 60000), "5 mnt lalu");
   assert.equal(lama(20000), "1 mnt");
   assert.equal(lama(23 * 60000), "23 mnt");
   assert.equal(lama(5 * 3600000), "5 jam");

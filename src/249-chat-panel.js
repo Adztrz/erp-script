@@ -1,5 +1,5 @@
     // ---- Chat: Inbox WA conversations in one window in the middle of the screen, opened from the Dock ----
-    // Jam jaga's waiting chats, the customer card ("Chat"), Jam jaga's "no ticket yet" rows and Tiket NOC open a
+    // Jam jaga's waiting chats, the customer card ("Chat"), Jam jaga's "belum ada tiket" rows and Tiket NOC open a
     // conversation here without leaving the page. One window, as wide as the page's content (Papan Pengumuman's width),
     // centred; each open chat is a tab (up to five). Photos open full size on a click; videos, voice notes and documents
     // load on a click (play / save). Files go out by the attach button, by dragging them onto the window, or by pasting a
@@ -23,9 +23,9 @@
       return (j?.percakapan || []).find((c) => String(c.wa_id).replace(/\D/g, "") === d)?.id ?? null;
     }
     async function chatWith(name, phone, btn) {
-      if (btn) { btn.disabled = true; btn.textContent = "Finding the chat…"; }
+      if (btn) { btn.disabled = true; btn.textContent = "Mencari chat…"; }
       const id = await chatFor(phone);
-      if (btn) { btn.disabled = false; btn.textContent = id == null ? "No WA chat" : "Chat"; }
+      if (btn) { btn.disabled = false; btn.textContent = id == null ? "Tidak ada chat WA" : "Chat"; }
       if (id != null) chatOpen(id, name);
     }
     const chatTab = () => chw.tabs.find((t) => t.id === chw.cur);
@@ -58,7 +58,7 @@
       let t = chw.tabs.find((x) => x.id === id);
       if (!t) { chatRoom([id]); t = { id, title: title || "Chat", msgs: [], last: 0, info: null, err: "", draft: chatDrafts.get(id) || "", files: [], busy: false }; chw.tabs.push(t); chatLoad(t, true); }
       chw.cur = id; chw.min = false;
-      if (!chw.el) { chw.el = el("section", "erp-chat"); chw.el.setAttribute("role", "dialog"); chw.el.setAttribute("aria-label", "WhatsApp chats"); document.body.append(chw.el); chatDrop(); chatDrag(); }
+      if (!chw.el) { chw.el = el("section", "erp-chat"); chw.el.setAttribute("role", "dialog"); chw.el.setAttribute("aria-label", "Chat WhatsApp"); document.body.append(chw.el); chatDrop(); chatDrag(); }
       if (!chw.timer) chw.timer = setInterval(() => { if (!document.hidden) for (const x of chw.tabs) if (x.id === chw.cur || Date.now() % 20000 < 5000) chatLoad(x); }, 5000);
       chatDraw(); chatRead(t); setTimeout(() => chw.el && chatSize(), 400); // again once the Dock has closed and the page settled
     }
@@ -137,12 +137,12 @@
       chw.el.classList.toggle("min", chw.min); chatSize(); chatPlace();
       const head = el("header", "ch-head"); head.append(el("div", "ch-tabs"));
       const tools = el("div", "ch-tools"), t = chatTab();
-      const erp = el("a"); erp.href = `/wa/inbox?c=${t?.id ?? ""}`; erp.title = "Open in Inbox WA"; erp.setAttribute("aria-label", "Open in Inbox WA"); erp.append(svg(IC.out));
-      const fold = el("button"); fold.type = "button"; fold.title = chw.min ? "Open" : "Fold"; fold.setAttribute("aria-label", fold.title); fold.append(svg(IC.fold));
+      const erp = el("a"); erp.href = `/wa/inbox?c=${t?.id ?? ""}`; erp.title = "Buka di Inbox WA"; erp.setAttribute("aria-label", "Buka di Inbox WA"); erp.append(svg(IC.out));
+      const fold = el("button"); fold.type = "button"; fold.title = chw.min ? "Buka" : "Lipat"; fold.setAttribute("aria-label", fold.title); fold.append(svg(IC.fold));
       fold.onclick = () => { chw.min = !chw.min; chatDraw(); if (!chw.min) chatRead(chatTab()); };
-      const x = el("button"); x.type = "button"; x.title = "Close this chat (Esc)"; x.setAttribute("aria-label", "Close this chat"); x.append(svg(IC.x)); x.onclick = () => chatCloseTab(chw.cur);
+      const x = el("button"); x.type = "button"; x.title = "Tutup chat ini (Esc)"; x.setAttribute("aria-label", "Tutup chat ini"); x.append(svg(IC.x)); x.onclick = () => chatCloseTab(chw.cur);
       tools.append(erp, fold, x); head.append(tools);
-      chw.el.replaceChildren(head, el("div", "ch-body"), el("footer", "ch-foot"), el("div", "ch-drop", "Drop to attach"));
+      chw.el.replaceChildren(head, el("div", "ch-body"), el("footer", "ch-foot"), el("div", "ch-drop", "Lepas untuk melampirkan"));
       chatDrawTabs(); if (!chw.min) { chatDrawBody(); chatDrawFoot(); }
     }
     function chatDrawTabs() {
@@ -168,7 +168,7 @@
       const subs = [...(chw.el?.querySelectorAll(".ch-tab .ch-sub") || [])];
       chw.tabs.forEach((t, i) => { const s = subs[i]; if (!s) return;
         const e = Date.parse(t.info?.jendela_sampai_pada || ""), left = e - Date.now();
-        s.textContent = [t.info?.wa_id, t.info?.area_desa, e ? (left > 0 ? `gratis sisa ${Math.floor(left / 3600000)} j ${Math.floor((left % 3600000) / 60000)} m` : "jendela 24 jam habis") : ""].filter(Boolean).join(" · "); });
+        s.textContent = [t.info?.wa_id, t.info?.area_desa, e ? (left > 0 ? `gratis sisa ${Math.floor(left / 3600000)} jam ${Math.floor((left % 3600000) / 60000)} mnt` : "jendela 24 jam habis") : ""].filter(Boolean).join(" · "); });
     }
     function chatBubble(x) {
       const out = x.arah === "keluar", b = el("div", `ch-msg ${out ? "out" : "in"}${x.status === "gagal" ? " fail" : ""}`);
@@ -184,16 +184,16 @@
     // a message's file from Inbox WA (by the message's id), kept per message while the page is open
     const chatBlobs = new Map();
     const chatFile = (x) => chatBlobs.get(x.id) || chatBlobs.set(x.id, token().then((auth) => realFetch(`/api/wa/inbox/media/${x.id}`, { headers: { authorization: auth } }))
-      .then(async (r) => { if (!r.ok) throw new Error(r.status === 404 ? "no longer on WhatsApp's server" : `HTTP ${r.status}`); return URL.createObjectURL(await r.blob()); })).get(x.id);
+      .then(async (r) => { if (!r.ok) throw new Error(r.status === 404 ? "sudah tidak ada di server WhatsApp" : `HTTP ${r.status}`); return URL.createObjectURL(await r.blob()); })).get(x.id);
     function chatMedia(x) {
       if (/^(image|sticker)$/.test(x.tipe)) {
-        const btn = el("button", "ch-img"); btn.type = "button"; btn.title = "View full size"; const img = el("img"); img.alt = x.body || "foto"; btn.append(img);
+        const btn = el("button", "ch-img"); btn.type = "button"; btn.title = "Lihat ukuran penuh"; const img = el("img"); img.alt = x.body || "foto"; btn.append(img);
         chatFile(x).then((u) => { img.src = u; }).catch((e) => btn.replaceWith(el("em", null, `[foto: ${e.message}]`)));
         btn.onclick = () => chatFile(x).then((u) => chatLightbox(u, x.body)).catch(() => {}); return btn;
       }
-      const label = x.tipe === "video" ? "Video" : x.tipe === "audio" ? "Voice note" : x.media_nama || "Document";
+      const label = x.tipe === "video" ? "Video" : x.tipe === "audio" ? "Pesan suara" : x.media_nama || "Dokumen";
       const b = el("button", "ch-file"); b.type = "button"; b.append(svg(x.tipe === "document" ? IC.file : IC.play), el("span", null, label));
-      b.title = x.tipe === "document" ? "Save the file" : "Load and play";
+      b.title = x.tipe === "document" ? "Simpan berkas" : "Muat dan putar";
       b.onclick = () => {
         b.disabled = true; b.lastChild.textContent = `${label} · loading…`;
         chatFile(x).then((u) => {
@@ -204,7 +204,7 @@
       return b;
     }
     function chatLightbox(src, caption) {
-      const lb = el("div", "ch-lightbox"); lb.setAttribute("role", "dialog"); lb.setAttribute("aria-label", "Photo");
+      const lb = el("div", "ch-lightbox"); lb.setAttribute("role", "dialog"); lb.setAttribute("aria-label", "Foto");
       const img = el("img"); img.src = src; img.alt = caption || "foto"; lb.append(img); if (caption) lb.append(el("p", null, caption));
       const shut = () => { lb.remove(); removeEventListener("keydown", key, true); };
       const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); shut(); } };
@@ -213,8 +213,8 @@
     function chatDrawBody() {
       const body = chw.el?.querySelector(".ch-body"), t = chatTab(); if (!body || !t || chw.min) return;
       const atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 80, out = [];
-      if (t.err) out.push(el("p", "ch-note", `Inbox WA didn't answer: ${t.err}`));
-      else if (!t.info) out.push(el("p", "ch-note", "Loading the chat…"));
+      if (t.err) out.push(el("p", "ch-note", `Inbox WA tidak menjawab: ${t.err}`));
+      else if (!t.info) out.push(el("p", "ch-note", "Memuat chat…"));
       let day = "";
       for (const m of t.msgs) { const d = new Date(m.dibuat_pada).toDateString(); if (d !== day) { day = d; out.push(el("div", "ch-day", d === new Date().toDateString() ? "Hari ini" : new Date(m.dibuat_pada).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short" }))); } out.push(chatBubble(m)); }
       const first = !body.querySelector(".ch-msg"); body.replaceChildren(...out); chatSub();
@@ -222,9 +222,9 @@
     }
     function chatDrawFoot() {
       const foot = chw.el?.querySelector(".ch-foot"), t = chatTab(); if (!foot || !t) return;
-      if (t.info && !windowOpen(t)) { const p = el("p", "ch-note"), a = el("a", null, "Inbox WA"); a.href = `/wa/inbox?c=${t.id}`; p.append("The 24-hour window has closed: WhatsApp only allows a paid template now. Send it from ", a, "."); foot.replaceChildren(p); return; }
+      if (t.info && !windowOpen(t)) { const p = el("p", "ch-note"), a = el("a", null, "Inbox WA"); a.href = `/wa/inbox?c=${t.id}`; p.append("Jendela 24 jam sudah habis: WhatsApp hanya mengizinkan template berbayar. Kirim dari ", a, "."); foot.replaceChildren(p); return; }
       const quick = el("div", "ch-quick"); let own = []; try { own = JSON.parse(localStorage.getItem(QUICK)) || []; } catch {}
-      const ta = el("textarea"); ta.rows = 1; ta.placeholder = "Tulis balasan…   Enter kirim · Shift+Enter baris baru · tempel atau seret foto/berkas"; ta.value = t.draft; ta.setAttribute("aria-label", "Reply");
+      const ta = el("textarea"); ta.rows = 1; ta.placeholder = "Tulis balasan…   Enter kirim · Shift+Enter baris baru · tempel atau seret foto/berkas"; ta.value = t.draft; ta.setAttribute("aria-label", "Balas");
       ta.oninput = () => { t.draft = ta.value; };
       for (const [l, x] of [...QUICK_START, ...own]) { const q = el("button", null, l); q.type = "button"; q.title = x; q.onclick = () => { ta.value = t.draft = x; ta.focus(); }; quick.append(q); }
       const tray = el("div", "ch-tray");
@@ -232,12 +232,12 @@
         const item = el("div", "ch-att");
         if (f.type.startsWith("image/")) { const im = el("img"); im.src = f.url ||= URL.createObjectURL(f); im.alt = ""; item.append(im); } else item.append(svg(IC.file));
         item.append(el("span", null, `${f.name} · ${(f.size / 1048576).toFixed(1).replace(".", ",")} MB`));
-        const rm = el("button"); rm.type = "button"; rm.title = "Remove"; rm.setAttribute("aria-label", `Remove ${f.name}`); rm.append(svg(IC.x)); rm.onclick = () => { t.files.splice(i, 1); drawTray(); }; item.append(rm);
+        const rm = el("button"); rm.type = "button"; rm.title = "Hapus"; rm.setAttribute("aria-label", `Hapus ${f.name}`); rm.append(svg(IC.x)); rm.onclick = () => { t.files.splice(i, 1); drawTray(); }; item.append(rm);
         return item; }));
       drawTray(); t.addFiles = (list) => { for (const f of list) if (f && f.size) t.files.push(f); drawTray(); ta.focus(); };
       ta.onpaste = (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); t.addFiles(fs); } };
       const pick = el("input"); pick.type = "file"; pick.multiple = true; pick.hidden = true; pick.onchange = () => { t.addFiles([...pick.files]); pick.value = ""; };
-      const att = el("button", "ch-attach"); att.type = "button"; att.title = "Attach photo or file"; att.setAttribute("aria-label", "Attach photo or file"); att.append(svg(IC.clip)); att.onclick = () => pick.click();
+      const att = el("button", "ch-attach"); att.type = "button"; att.title = "Lampirkan foto atau berkas"; att.setAttribute("aria-label", "Lampirkan foto atau berkas"); att.append(svg(IC.clip)); att.onclick = () => pick.click();
       const row = el("div", "ch-row"), lab = el("label"), cb = el("input"); cb.type = "checkbox"; cb.checked = noSalam(); cb.onchange = () => ls.set(CH_SALAM, cb.checked); lab.append(cb, " Tanpa salam");
       const send = el("button", "ch-send"); send.type = "button"; send.append(svg(IC.send), el("span", null, "Kirim"));
       const status = el("span", "ch-status");
@@ -247,15 +247,15 @@
         try {
           const files = [...t.files];
           for (let i = 0; i < files.length; i++) { // each file; the text goes as the first one's caption
-            status.textContent = `Sending ${files[i].name}…`;
+            status.textContent = `Mengirim ${files[i].name}…`;
             const fd = new FormData(); fd.append("file", files[i]); if (i === 0 && text) fd.append("caption", text);
             const auth = await token(), r = await realFetch(`/api/wa/inbox/${t.id}/kirim-media`, { method: "POST", headers: { authorization: auth }, body: fd });
             const j = await r.json().catch(() => ({})); if (!r.ok || j.success !== true) throw new Error(j.error || `HTTP ${r.status}`);
             t.files.splice(t.files.indexOf(files[i]), 1); drawTray();
           }
-          if (text && !files.length) { status.textContent = "Sending…"; await api(`/api/wa/inbox/${t.id}/balas`, { text, tanpaSalam: noSalam(), tanpaTtd: false }); }
-          ta.value = t.draft = ""; status.textContent = "Sent"; await chatLoad(t); if (typeof jgWa === "function") jgWa();
-        } catch (err) { status.textContent = `Not sent: ${err.message}`; status.className = "ch-status bad"; }
+          if (text && !files.length) { status.textContent = "Mengirim…"; await api(`/api/wa/inbox/${t.id}/balas`, { text, tanpaSalam: noSalam(), tanpaTtd: false }); }
+          ta.value = t.draft = ""; status.textContent = "Terkirim"; await chatLoad(t); if (typeof jgWa === "function") jgWa();
+        } catch (err) { status.textContent = `Tidak terkirim: ${err.message}`; status.className = "ch-status bad"; }
         finally { t.busy = false; send.disabled = false; }
       };
       send.onclick = go; ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } };
@@ -267,7 +267,7 @@
     // drag files onto the window
     function chatDrop() {
       let depth = 0; const on = (v) => chw.el?.classList.toggle("dragging", v);
-      const files = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+      const files = (e) => [...(e.dataTransfer?.types || [])].includes("Berkas");
       chw.el.addEventListener("dragenter", (e) => { if (files(e)) { depth++; on(true); e.preventDefault(); } });
       chw.el.addEventListener("dragover", (e) => { if (files(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } });
       chw.el.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; on(false); } });

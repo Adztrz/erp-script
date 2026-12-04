@@ -416,7 +416,7 @@
     function mount() {
       if (fab?.isConnected) return;
       if (!document.getElementById("erp-dock-css")) { const s = el("style"); s.id = "erp-dock-css"; s.textContent = css; document.head.append(s); }
-      fab = el("button", "erp-dock-fab"); fab.type = "button"; fab.title = "Dock (Alt+K)"; fab.setAttribute("aria-label", "Open the Dock"); fab.setAttribute("aria-expanded", "false");
+      fab = el("button", "erp-dock-fab"); fab.type = "button"; fab.title = "Dock (Alt+K)"; fab.setAttribute("aria-label", "Buka Dock"); fab.setAttribute("aria-expanded", "false");
       const mark = svg(ICON.rook, "open"); mark.setAttribute("fill", "currentColor"); mark.setAttribute("stroke", "none"); // the rook, cracked in two
       fab.append(mark, svg(ICON.x, "x")); fab.onclick = () => (panel ? close() : open());
       document.body.append(fab); place();
@@ -447,9 +447,11 @@
       if (calm()) p.remove(); else { p.classList.add("out"); setTimeout(() => p.remove(), 230); }
     }
     const remember = (r) => { const list = ls.get(RECENT, []).filter((u) => u !== r.username); list.unshift(r.username); ls.set(RECENT, list.slice(0, 8)); };
-    const copy = (text, btn) => { navigator.clipboard?.writeText(text).then(() => { const t = btn.textContent; btn.textContent = "Copied"; setTimeout(() => (btn.textContent = t), 1200); }).catch(() => {}); };
+    const copy = (text, btn) => { navigator.clipboard?.writeText(text).then(() => { const t = btn.textContent; btn.textContent = "Tersalin"; setTimeout(() => (btn.textContent = t), 1200); }).catch(() => {}); };
     const wa = (phone) => { let d = String(phone ?? "").replace(/\D/g, ""); if (d.startsWith("0")) d = "62" + d.slice(1); return d.length >= 9 ? `https://wa.me/${d}` : null; };
-    const ago = (t) => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 120 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+    // one way to write a length of time everywhere in the Dock: mnt under an hour, jam under two days, then hari
+    const durText = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} mnt` : m < 48 * 60 ? `${Math.round(m / 60)} jam` : `${Math.round(m / 1440)} hari`; };
+    const ago = (t) => (Date.now() - t < 60000 ? "baru saja" : `${durText(Date.now() - t)} lalu`);
     const k = (n) => (n >= 10000 ? `${(n / 1000).toFixed(1).replace(".", ",")}k` : n.toLocaleString("id-ID"));
 
     function custItem(r, i) {
@@ -461,14 +463,14 @@
     }
     function toolItem(i) {
       const b = el("button", "item rise"); b.type = "button"; b.style.setProperty("--i", String(i));
-      b.append(svg("M9 11l3 3 8-8M4 6h5M4 12h3M4 18h9"), el("span", "t", "Bulk Lunas"), el("span", "r", "paste a list"), el("span", "s", "Paste usernames, check each one's unpaid months, mark them paid"));
+      b.append(svg("M9 11l3 3 8-8M4 6h5M4 12h3M4 18h9"), el("span", "t", "Bulk Lunas"), el("span", "r", "tempel daftar"), el("span", "s", "Tempel username, cek bulan yang belum bayar, tandai lunas"));
       b.onclick = () => openBulk(); return b;
     }
     // the SPK tools (Bulk SPK on Planning, the Review queue on Approvals) from anywhere: opens the page first when needed,
     // then the tool once the page has loaded
     const SPK_TOOLS = {
-      bulk: ["Bulk SPK", "/planning", "Make SPKs from a pasted message or by hand: routes, a number per technician, poles", "M4 4h16v6H4zM4 14h7v6H4zM15 14h5v6h-5z", () => bulkSpkToggle(), () => bulkSpkOpen(), () => !!fsDb()],
-      review: ["Review queue", "/technical/approvals", "Go through waiting reports from the keyboard, or approve the ones you tick", "M9 11l3 3 8-8M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9", () => reviewToggle(), () => reviewOpen(), () => document.querySelectorAll("main table tbody > tr").length > 0 && !!pageState().reps],
+      bulk: ["Bulk SPK", "/planning", "Buat SPK dari pesan yang ditempel atau manual: rute, jumlah per teknisi, tiang", "M4 4h16v6H4zM4 14h7v6H4zM15 14h5v6h-5z", () => bulkSpkToggle(), () => bulkSpkOpen(), () => !!fsDb()],
+      review: ["Antrian review", "/technical/approvals", "Periksa laporan yang menunggu dari keyboard, atau setujui yang dicentang", "M9 11l3 3 8-8M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9", () => reviewToggle(), () => reviewOpen(), () => document.querySelectorAll("main table tbody > tr").length > 0 && !!pageState().reps],
     };
     function spkToolItem(i, key) {
       const [t, path, sub, icon, toggle, isOpen] = SPK_TOOLS[key], b = el("button", "item rise"); b.type = "button"; b.style.setProperty("--i", String(i));

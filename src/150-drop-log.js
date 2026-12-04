@@ -47,7 +47,7 @@
     function radarView() {
       if (view.nas) return [routerView(view.nas)];
       if (view.topoEdit) return [topoEditor(() => { view.topoEdit = false; drawBody(); })];
-      const out = [], head = el("div", "rhead"), e = el("div", "eyebrow"); e.style.margin = "10px 6px 6px"; e.append("Outage radar");
+      const out = [], head = el("div", "rhead"), e = el("div", "eyebrow"); e.style.margin = "10px 6px 6px"; e.append("Radar gangguan");
       const tools = el("div", "tools"), again = el("button", "btn", "Check now"); again.type = "button";
       again.onclick = async () => { again.disabled = true; again.textContent = "Checking…"; await radarTick(true); drawBody(); };
       const mapBtn = el("button", "btn", topology().names.size ? "Topology" : "Add topology"); mapBtn.type = "button"; mapBtn.title = "The links between routers, so an outage is traced to where it starts";
@@ -140,7 +140,7 @@
       chart.append(el("div", "sub", `Sessions, last 24 hours${x.usual != null ? " · dashed: usual level" : ""}${x.since ? ` · dropping since ${hhmm(x.since)}` : ""}`), cv, ticks);
       wrap.append(chart); spark(cv, x.series, x.usual, true);
       const who2 = el("div", "near rise"); who2.style.setProperty("--i", "3"); wrap.append(who2);
-      if (!customers) { who2.append(el("p", "note", "To see who's offline, open LDN Radius → Pelanggan once so the customer list is kept here.")); return wrap; }
+      if (!customers) { who2.append(custLoad()); return wrap; }
       who2.append(el("p", "note ld", "Reading the live sessions…"));
       liveSessions().then((lv) => { if (view.nas === ip && who2.isConnected) offlineView(who2, back15, ip, lv); }).catch((e) => { who2.replaceChildren(el("p", "note late", e.message)); });
       return wrap;
@@ -191,9 +191,9 @@
     function radarItem(i) {
       const b = el("button", "item rise"); b.type = "button"; b.style.setProperty("--i", String(i));
       const a = radar?.alerts ?? [];
-      b.append(el("span", `dot ${a.some((x) => x.level === "down") ? "down" : a.length ? "drop" : radar && !radar.learning ? "ok" : ""}`), el("span", "t", "Outage radar"),
-        el("span", "r", a.length ? `${a.length} alert${a.length > 1 ? "s" : ""}` : radar?.learning ? "learning" : radar ? "all normal" : ""),
-        el("span", "s", a.length ? a.map((x) => `${x.name} ${x.level === "down" ? "down" : x.level === "nofeed" ? "no data" : `−${x.gap}`}`).join(" · ") : "Routers against their usual level; who's offline, by village and on a map"));
+      b.append(el("span", `dot ${a.some((x) => x.level === "down") ? "down" : a.length ? "drop" : radar && !radar.learning ? "ok" : ""}`), el("span", "t", "Radar gangguan"),
+        el("span", "r", a.length ? `${a.length} peringatan` : radar?.learning ? "belajar" : radar ? "semua normal" : ""),
+        el("span", "s", a.length ? a.map((x) => `${x.name} ${x.level === "down" ? "down" : x.level === "nofeed" ? "no data" : `−${x.gap}`}`).join(" · ") : "Router dibanding biasanya; siapa yang mati, per desa dan di peta"));
       b.onclick = () => { view.mode = "radar"; view.nas = null; view.card = null; drawBody(); }; return b;
     }
 

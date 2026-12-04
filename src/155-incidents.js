@@ -93,7 +93,7 @@
     // one incident: what, since when, the timeline, notes, and the tools for it (cause & dispatch, report, map)
     function incidentView(id) {
       const inc = (incidents || []).find((x) => x.id === id), wrap = el("div", "card");
-      const back = el("button", "back", "← Back"); back.type = "button"; back.onclick = () => { view.mode = null; view.inc = null; drawBody(); }; wrap.append(back);
+      const back = el("button", "back", "← Kembali"); back.type = "button"; back.onclick = () => { view.mode = null; view.inc = null; drawBody(); }; wrap.append(back);
       if (!inc) { wrap.append(el("p", "note", "This incident isn't kept any more.")); return wrap; }
       // who's down comes from the drop log, which another tab may have read: take its newest copy (once a minute)
       if (Date.now() - (view.incDropsRead || 0) > 60000) { view.incDropsRead = Date.now(); idbGet("drops").then((d) => { if (d && d.at !== drops?.at) { drops = d; if (view.mode === "incident") drawBody(); } }); }

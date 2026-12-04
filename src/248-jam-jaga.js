@@ -12,7 +12,7 @@
     const jg = { wa: null, waAt: 0, waErr: "", all: null, tix: new Map(), tixAt: 0, fail: new Set(), cand: null, total: 0, checkedAt: 0, loading: false, undo: null };
     const jgName = (c) => c.nama_terdaftar || c.nama_kontak || c.wa_id || "?";
     const jgMin = (t) => Math.max(0, Math.floor((Date.now() - t) / 60000));
-    const jgDur = (m) => (m < 60 ? `${m} mnt` : `${Math.floor(m / 60)} j ${m % 60} m`); // one format everywhere
+    const jgDur = (m) => (m < 60 ? `${m} mnt` : `${Math.floor(m / 60)} jam ${m % 60} mnt`); // to the minute: the 30-minute rule needs it
     const jgLeft = (m) => (m < JG_LIMIT ? `sisa ${JG_LIMIT - m} mnt` : `lewat ${jgDur(m - JG_LIMIT)}`);
     const jgLevel = (m) => (m >= 25 ? "late" : m >= 15 ? "warn" : "wait");
     const jgToday = () => new Date().toDateString();

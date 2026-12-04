@@ -30,7 +30,7 @@
       const draw = (list) => {
         const all = list.map((t) => ({ t, d: metres({ lat, lng }, t.p), age: Date.now() - t.seen })).sort((a, b) => a.d - b.d);
         const recent = all.filter((x) => x.age < 2 * 3600000), pick = (recent.length ? recent : all).slice(0, 3); if (!pick.length) return box.replaceChildren();
-        const head = el("div", "eyebrow"); head.style.margin = "10px 0 6px"; head.append("Nearest now", el("b", null, recent.length ? " · seen in the last 2 hours" : " · none seen in 2 hours, last known"));
+        const head = el("div", "eyebrow"); head.style.margin = "10px 0 6px"; head.append("Terdekat sekarang", el("b", null, recent.length ? " · terlihat 2 jam terakhir" : " · tidak ada yang terlihat 2 jam terakhir, posisi terakhir"));
         box.replaceChildren(head, ...pick.map(({ t, d, age }) => { const row = el("div", "team");
           row.append(el("span", `tag k-tech${age < 15 * 60000 ? " live" : ""}`, far(d)), el("b", null, titleCase(t.name)), el("span", "sub", `${t.role} · ${techAge(age)}`)); return row; }));
       };

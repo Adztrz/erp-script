@@ -15,8 +15,7 @@
       return t.status === "Terbuka" && h > 24 ? Math.floor(h) : t.status === "Sedang Diproses" && h > 48 ? Math.floor(h) : null; };
     // hours left before an open ticket goes past the SLA (negative: how long past it); null for a closed one
     const ntDue = (t) => !NT_ACTIVE.test(t.status) ? null : (t.status === "Terbuka" ? 24 : 48) - (Date.now() - (t.up || t.cr)) / 3600000;
-    const ntDueText = (d) => { const h = Math.abs(d), v = h < 1 ? `${Math.max(1, Math.round(h * 60))} mnt` : h < 48 ? `${Math.floor(h)} j` : `${Math.floor(h / 24)} hari`;
-      return d < 0 ? `lewat ${v}` : `sisa ${v}`; };
+    const ntDueText = (d) => `${d < 0 ? "lewat" : "sisa"} ${durText(Math.max(60000, Math.abs(d) * 3600000))}`;
     function ntLoad(force) {
       if (!force && ntData && Date.now() - ntData.at < 55000) return Promise.resolve(ntData);
       // the newest 500 (for Terselesaikan / Semua) and every open one however old (where= twice is an AND)
@@ -28,7 +27,7 @@
         .catch((err) => (ntData = { at: Date.now(), list: ntData?.list || [], err: err.message }))
         .finally(() => { ntLoading = null; }));
     }
-    const ntAge = (t) => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 60 ? `${m} mnt` : m < 48 * 60 ? `${Math.round(m / 60)} jam` : `${Math.round(m / 1440)} hari`; };
+    const ntAge = (t) => durText(Date.now() - t);
     const ntWhen = (t) => (t ? new Date(t).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
     // Auto-close lives at the foot of the list, folded: it closes real tickets from this browser, so it shows whether it's on,
     // what it would close and what it closed, and switching it on takes a second click
@@ -51,15 +50,15 @@
       const out = [], head = el("div", "rhead"), e = el("div", "eyebrow"); e.style.margin = "10px 6px 6px"; e.append("Tiket NOC");
       const calm = ntState.calm; ntState.calm = false; ntState.sig = ntSig();
       const tools = el("div", "tools"), erp = el("a", "btn", "Tiket ↗"); erp.href = "/tickets";
-      const again = el("button", "btn", ntLoading ? "Reading…" : "Refresh"); again.type = "button"; again.onclick = () => { ntLoad(true).then(() => view.mode === "tickets" && drawBody()); drawBody(); };
-      const nu = el("button", "btn", "New ticket"); nu.type = "button"; nu.title = "The ERP's Buat Tiket form"; nu.onclick = () => openTicket(null);
+      const again = el("button", "btn", ntLoading ? "Membaca…" : "Muat ulang"); again.type = "button"; again.onclick = () => { ntLoad(true).then(() => view.mode === "tickets" && drawBody()); drawBody(); };
+      const nu = el("button", "btn", "Tiket baru"); nu.type = "button"; nu.title = "Formulir Buat Tiket ERP"; nu.onclick = () => openTicket(null);
       tools.append(nu, again, erp); head.append(e, tools);
-      const back = el("button", "back", "← Back"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
+      const back = el("button", "back", "← Kembali"); back.type = "button"; back.style.marginLeft = "6px"; back.onclick = () => { view.mode = null; drawBody(); };
       out.push(head, back);
       if (ntState.msg) { out.push(el("p", `note ${ntState.msg.bad ? "late" : ""}`, ntState.msg.text)); }
       if (!ntLive() && !ntLiveAsked) { ntLiveAsked = true; Promise.all([liveSessions(), data()]).then(ntRedraw).catch(() => {}).finally(() => { ntLiveAsked = false; }); }
-      if (!ntData) { out.push(el("p", "note ld", "Reading Tim NOC's tickets…")); ntLoad().then(ntRedraw); return out; }
-      if (ntData.err) out.push(el("p", "note late", `The ERP didn't answer: ${ntData.err}`));
+      if (!ntData) { out.push(el("p", "note ld", "Membaca tiket Tim NOC…")); ntLoad().then(ntRedraw); return out; }
+      if (ntData.err) out.push(el("p", "note late", `ERP tidak menjawab: ${ntData.err}`));
       const all = ntData.list, active = all.filter((t) => NT_ACTIVE.test(t.status)), late = active.filter((t) => ntSla(t) !== null);
       const tabs = el("div", "seg rise"); tabs.style.margin = "4px 6px 8px";
       for (const [k, label, n] of [["aktif", "Aktif", active.length], ["lewat", "Lewat SLA", late.length], ["selesai", "Terselesaikan", all.filter((t) => t.status === "Terselesaikan").length], ["semua", "Semua", all.length]]) {
@@ -73,8 +72,8 @@
       // closest to it; the older backlog below them in the same order; closed ones newest first
       const bySla = ntState.tab === "aktif" || ntState.tab === "lewat", old = (t) => (t.cr < NT_KPI ? 1 : 0);
       list = bySla ? [...list].sort((a, b) => old(a) - old(b) || (ntDue(a) ?? 1e9) - (ntDue(b) ?? 1e9)) : [...list].sort((a, b) => b.cr - a.cr);
-      if (!list.length) out.push(el("p", "note", needle ? "No ticket matches." : ntState.tab === "aktif" ? "Tim NOC has no open tickets." : "Nothing here."));
-      out.push(el("p", "note", `Every open ticket of Tim NOC, and the newest 500 of the rest · read ${ntAge(ntData.at)} ago`));
+      if (!list.length) out.push(el("p", "note", needle ? "Tidak ada tiket yang cocok." : ntState.tab === "aktif" ? "Tim NOC tidak punya tiket terbuka." : "Kosong."));
+      out.push(el("p", "note", `Semua tiket terbuka Tim NOC, dan 500 terbaru lainnya · dibaca ${ago(ntData.at)}`));
       list.slice(0, 80).forEach((t, i, a) => {
         if (bySla && old(t) && (i === 0 || !old(a[i - 1]))) out.push(el("p", "note nt-split", `Sebelum 1 Des, tidak dinilai KPI · ${list.filter(old).length}`));
         const w = ntItem(t, i); if (calm) w.classList.remove("rise"); out.push(w); });
@@ -120,7 +119,7 @@
       for (const [k, v] of [["Tiket", t.ticketId], ["Status", t.status], ["Kategori", t.category], ["Prioritas", t.priority], ["Dibuat", `${ntWhen(t.cr)} (${ntAge(t.cr)} lalu)`], ["Update terakhir", `${ntWhen(t.up)} (${ntAge(t.up)} lalu)`], ["Pelanggan", t.customerName], ["SPK", t.workOrderId]])
         if (v) dl.append(el("dt", null, k), el("dd", null, String(v)));
       body.append(dl);
-      if (ntState.sum[t.id]) { const sb = el("div", "pw msg"); sb.textContent = ntState.sum[t.id]; const se = el("div", "eyebrow"); se.style.margin = "8px 0 4px"; se.append("AI summary"); body.append(se, sb); }
+      if (ntState.sum[t.id]) { const sb = el("div", "pw msg"); sb.textContent = ntState.sum[t.id]; const se = el("div", "eyebrow"); se.style.margin = "8px 0 4px"; se.append("Ringkasan AI"); body.append(se, sb); }
       if (ntState.run?.id === t.id) body.append(el("p", "note ld", ntState.run.text));
       else if (ntState.run) body.append(el("p", "note", `Wait: ${ntState.run.tid || "another ticket"} is being done first (${ntState.run.auto ? "auto-close" : "your last action"}). The buttons come back when it's finished.`));
       if (ntState.done[t.id]) body.append(el("p", `note ${ntState.done[t.id].bad ? "late" : ""}`, ntState.done[t.id].text));
@@ -131,22 +130,22 @@
         if (ntFrame) x.disabled = true;
         x.classList.remove("wide"); acts.append(x); };
       if (NT_ACTIVE.test(t.status) && t.workOrderId) {
-        act("tutup", "Sudah Normal (Tutup)", "Click again: close it as normal again", "tutup");
-        act("esk", "Eskalasi ke Teknisi", "Click again: hand it to the field team", "eskalasi", true);
-        const h = el("button", "btn", "Tahan / lepas Auto-Close"); h.type = "button"; h.title = "The ERP's Tahan Auto-Close switch for this ticket"; h.onclick = () => ntRun(t, "tahan"); h.disabled = !!ntFrame; more.push(h);
+        act("tutup", "Sudah Normal (Tutup)", "Klik lagi: tutup, sudah normal", "tutup");
+        act("esk", "Eskalasi ke Teknisi", "Klik lagi: serahkan ke tim lapangan", "eskalasi", true);
+        const h = el("button", "btn", "Tahan / lepas Auto-Close"); h.type = "button"; h.title = "Saklar Tahan Auto-Close ERP untuk tiket ini"; h.onclick = () => ntRun(t, "tahan"); h.disabled = !!ntFrame; more.push(h);
       }
       if (NT_ACTIVE.test(t.status) && !t.workOrderId) { // a WA ticket with no SPK: the ERP's "Sudah Normal" does nothing for it
         arm.nospk ||= { armed: 0 };
-        const x = armButton(arm.nospk, "Tutup (tanpa SPK)", "Click again: close it, as the ERP's Sudah Normal does", () => { arm.nospk.armed = 0; ntCloseNoSpk(t); }, () => drawBody(), `nt${t.id}nospk`);
-        x.classList.remove("wide"); x.title = "This ticket has no SPK, so the ERP's Sudah Normal (Tutup) button does nothing for it"; x.disabled = !!ntFrame; acts.append(x);
+        const x = armButton(arm.nospk, "Tutup (tanpa SPK)", "Klik lagi: tutup, seperti Sudah Normal di ERP", () => { arm.nospk.armed = 0; ntCloseNoSpk(t); }, () => drawBody(), `nt${t.id}nospk`);
+        x.classList.remove("wide"); x.title = "Tiket ini tanpa SPK, jadi tombol Sudah Normal (Tutup) di ERP tidak berpengaruh"; x.disabled = !!ntFrame; acts.append(x);
       }
-      const ai = el("button", "btn", "AI summary"); ai.type = "button"; ai.title = "The ERP's Buat Ringkasan for this ticket"; ai.disabled = !!ntFrame; ai.onclick = () => ntRun(t, "ringkasan"); more.push(ai);
-      const d = el("button", "btn", "Detail in ERP ↗"); d.type = "button"; d.title = "This ticket's window on the Tiket page"; d.onclick = () => ntGo(t, "lihat"); more.push(d);
+      const ai = el("button", "btn", "Ringkasan AI"); ai.type = "button"; ai.title = "Buat Ringkasan ERP untuk tiket ini"; ai.disabled = !!ntFrame; ai.onclick = () => ntRun(t, "ringkasan"); more.push(ai);
+      const d = el("button", "btn", "Detail di ERP ↗"); d.type = "button"; d.title = "Jendela tiket ini di halaman Tiket"; d.onclick = () => ntGo(t, "lihat"); more.push(d);
       const c = customers?.find((r) => r.customerDocId && r.customerDocId === t.customerId);
-      if (c) { const cc = el("button", "btn", "Customer card"); cc.type = "button"; cc.onclick = () => { view.mode = null; view.card = c; view.sel = 0; remember(c); draw(); }; acts.append(cc); }
+      if (c) { const cc = el("button", "btn", "Kartu pelanggan"); cc.type = "button"; cc.onclick = () => { view.mode = null; view.card = c; view.sel = 0; remember(c); draw(); }; acts.append(cc); }
       const waNo = c?.phone || (/^62\d{8,}$/.test(String(t.customerId)) ? t.customerId : (String(t.customerName).match(/\b62\d{8,}\b/) || [])[0]);
-      if (waNo) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.title = "The customer's WhatsApp chat, in a panel here"; ch.onclick = () => chatWith(c?.nama || t.customerName, waNo, ch); acts.append(ch); }
-      const cp = el("button", "btn", "Copy"); cp.type = "button"; cp.onclick = () => copy(`${t.ticketId} · ${t.customerName}\n${t.issue}`, cp); more.push(cp);
+      if (waNo) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.title = "Chat WhatsApp pelanggan, di panel ini"; ch.onclick = () => chatWith(c?.nama || t.customerName, waNo, ch); acts.append(ch); }
+      const cp = el("button", "btn", "Salin"); cp.type = "button"; cp.onclick = () => copy(`${t.ticketId} · ${t.customerName}\n${t.issue}`, cp); more.push(cp);
       moreActs(acts, more, `nt${t.id}`);
       body.append(acts); wrap.append(body);
       if (!c && t.customerId && t.customerId !== "SYSTEM" && !customers) !ntCustAsked && (ntCustAsked = true) && data().then(ntRedraw).catch(() => {});
@@ -165,7 +164,7 @@
     function ntRun(t, what) {
       if (ntFrame) return Promise.resolve({ bad: true, text: "busy" });
       let settle; const result = new Promise((ok) => { settle = ok; });
-      const tid = t.ticketId, doing = { tutup: "Closing it as normal again", eskalasi: "Escalating it to the field team", tahan: "Switching the auto-close hold", ringkasan: "Asking the ERP's AI for a summary" }[what];
+      const tid = t.ticketId, doing = { tutup: "Menutup, sudah normal", eskalasi: "Mengeskalasi ke tim lapangan", tahan: "Mengubah tahan auto-close", ringkasan: "Meminta ringkasan ke AI ERP" }[what];
       ntState.msg = null; ntState.run = { id: t.id, tid, auto: !!ntAutoBusy, text: `${doing}: the ERP's Tiket page is opening in the background…` }; drawBody();
       const f = document.createElement("iframe"); f.name = "erp-dock-bg"; f.tabIndex = -1; f.setAttribute("aria-hidden", "true");
       f.style.cssText = "position:fixed;left:-3000px;top:0;width:1280px;height:800px;border:0;opacity:0;pointer-events:none";
@@ -221,9 +220,9 @@
     // a ticket with no SPK: the same fields the ERP's "Sudah Normal (Tutup)" writes on the ticket (status, resolvedAt,
     // resolvedBy, updatedAt), without the SPK half it has nothing to do with
     async function ntCloseNoSpk(t) {
-      ntState.msg = null; ntState.run = { id: t.id, tid: t.ticketId, auto: !!ntAutoBusy, text: "Closing it…" }; drawBody();
+      ntState.msg = null; ntState.run = { id: t.id, tid: t.ticketId, auto: !!ntAutoBusy, text: "Menutup…" }; drawBody();
       try {
-        const db = fsDb() || ls.get("erpDock.fsDb", null); if (!db) throw new Error("Firestore not seen yet: open any ERP page first");
+        const db = fsDb() || ls.get("erpDock.fsDb", null); if (!db) throw new Error("Firestore belum terbaca: buka halaman ERP mana saja dulu");
         await fsCall(`${db}/documents:commit`, { writes: [{ update: { name: `${db}/documents/tickets/${t.id}`, fields: { status: { stringValue: "Terselesaikan" }, resolvedBy: { stringValue: "NOC (Remote)" } } },
           updateMask: { fieldPaths: ["status", "resolvedBy"] }, currentDocument: { exists: true },
           updateTransforms: [{ fieldPath: "resolvedAt", setToServerValue: "REQUEST_TIME" }, { fieldPath: "updatedAt", setToServerValue: "REQUEST_TIME" }] }] });
@@ -270,8 +269,8 @@
     function ntToolItem(i) {
       const b = el("button", "item rise"); b.type = "button"; b.style.setProperty("--i", String(i));
       const a = ntData ? ntData.list.filter((t) => NT_ACTIVE.test(t.status)) : null, late = a ? a.filter((t) => ntSla(t) !== null).length : 0;
-      b.append(el("span", `dot ${late ? "down" : a?.length ? "drop" : a ? "ok" : ""}`), el("span", "t", "Tiket NOC"), el("span", "r", a ? `${a.length} open${late ? ` · ${late} past SLA` : ""}` : "Tim NOC"),
-        el("span", "s", "Tim NOC's tickets: open ones first, past-SLA flagged; close, escalate or hold auto-close"));
+      b.append(el("span", `dot ${late ? "down" : a?.length ? "drop" : a ? "ok" : ""}`), el("span", "t", "Tiket NOC"), el("span", "r", a ? `${a.length} terbuka${late ? ` · ${late} lewat SLA` : ""}` : "Tim NOC"),
+        el("span", "s", "Tiket Tim NOC menurut SLA: tutup, eskalasi, atau tahan auto-close"));
       b.onclick = () => { view.mode = "tickets"; view.card = null; drawBody(); };
       if (!ntData && !ntLoading) ntLoad().then(() => { if (b.isConnected && !view.mode && !view.card) b.replaceWith(ntToolItem(i)); }).catch(() => {});
       return b;

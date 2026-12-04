@@ -33,7 +33,7 @@
       return tr;
     }
     const unstable = (c) => (drops?.u[lower(c.username)]?.s || []).filter((t) => t > Date.now() - 86400000).length >= 4;
-    const lama = (ms) => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? `${m} mnt` : m < 2880 ? `${Math.round(m / 60)} jam` : `${Math.round(m / 1440)} hari`; };
+    const lama = (ms) => durText(Math.max(60000, ms));
     const FRESH = 30 * 60000;
     function mark(z, replay) { // t: down since; u: unstable. Neither while replaying (they describe now)
       z.t = !replay && DOWN.has(z.k) ? downAt(z.c) : 0; z.u = !replay && (z.k === "on" || z.k === "weak") && unstable(z.c); return z;
