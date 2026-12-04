@@ -120,7 +120,7 @@
       const nm = el("div", "jg-name", titleCase(name)); nm.title = name; box.append(nm, el("div", "jg-meta", meta));
       const acts = el("div", "actions");
       const tk = el("button", `btn${c.sig ? " primary" : ""}`, "Buat tiket"); tk.type = "button";
-      tk.onclick = () => { jg.tix.delete(c.doc); openTicket(r, `Gangguan pelanggan ${name}${r.username ? ` (${r.username})` : ""}: `); };
+      tk.onclick = () => { jg.tix.delete(c.doc); openTicket(r, `Gangguan pelanggan ${name}${r.username ? ` (${r.username})` : ""}: `, "jaga"); };
       acts.append(tk);
       if (c.chat != null) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.onclick = () => chatOpen(c.chat, name); acts.append(ch); }
       else if (r.phone) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.onclick = () => chatWith(name, r.phone, ch); acts.append(ch); }

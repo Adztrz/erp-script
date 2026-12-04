@@ -536,7 +536,10 @@
         items.forEach((x, i) => x.setAttribute("aria-selected", String(i === view.sel))); items[view.sel].scrollIntoView({ block: "nearest" }); }
       else if (e.key === "Enter" && document.activeElement?.tagName === "INPUT" && items[view.sel]) { e.preventDefault(); items[view.sel].click(); }
     }, true);
-    document.addEventListener("pointerdown", (e) => { if (panel && !panel.contains(e.target) && !fab.contains(e.target) && !e.target.closest?.(".erp-dock-full")) close(); }, true);
+    // a click on the page closes the Dock only from its search; a tool, a card or a modem stays open beside the page you're
+    // checking (Esc, Alt+K, × or the Dock button close it)
+    document.addEventListener("pointerdown", (e) => { if (panel && !panel.contains(e.target) && !fab.contains(e.target) && !e.target.closest?.(".erp-dock-full, .erp-chat, .jg-pill")
+      && !(view.mode || view.card || view.modem || view.nas || view.inc || view.pon)) close(); }, true);
     addEventListener("resize", place);
     addEventListener("erp-fast-saved", () => { if (panel) data().then(drawBody); }); // a fresher list was just saved
 

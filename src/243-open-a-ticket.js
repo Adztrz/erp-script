@@ -3,10 +3,11 @@
     // ticket and its SPK together, team routing, the duplicate-SPK check), so the Dock doesn't write tickets itself: it opens
     // Tiket → "Buat Tiket Baru", writes the description, and picks the customer as soon as you choose a customer-type
     // "Jenis Kendala". You check it, choose the priority/team if needed, and press "Kirim Tiket" yourself.
-    const TICKET_GO = "erpDock.ticket", TICKET_PATH = "/tickets";
-    function openTicket(r, issue) {
+    const TICKET_GO = "erpDock.ticket", TICKET_PATH = "/tickets", TICKET_BACK = "erpDock.ticketBack";
+    function openTicket(r, issue, from) {
       const text = issue || (r ? `Gangguan pelanggan ${r.nama || r.username} (${r.username}): ` : ""); r ||= {}; // no customer: just the empty form
       sessionStorage.setItem(TICKET_GO, JSON.stringify({ name: r.nama || "", user: r.username || "", docId: r.customerDocId || "", issue: text, at: Date.now() }));
+      if (from) sessionStorage.setItem(TICKET_BACK, JSON.stringify({ to: from, at: Date.now(), seen: false })); else sessionStorage.removeItem(TICKET_BACK);
       close();
       if (location.pathname === TICKET_PATH) return void ticketFill();
       if (window.next?.router?.push) window.next.router.push(TICKET_PATH); else location.assign(TICKET_PATH);
@@ -59,4 +60,15 @@
         else if (id === null && items.length > 1) sessionStorage.removeItem(TICKET_GO); // several with this name: the list is open for you to choose
       } finally { ticketBusy = false; }
     }
-    setInterval(() => { if (location.pathname === TICKET_PATH && sessionStorage.getItem(TICKET_GO)) ticketFill(); }, 500);
+    // Back where you came from: a ticket started from Jam jaga brings Jam jaga back once its form closes (sent or
+    // cancelled), re-checked, so the customer you just ticketed drops off the list.
+    function ticketBack() {
+      let b; try { b = JSON.parse(sessionStorage.getItem(TICKET_BACK)); } catch { b = null; }
+      if (!b || Date.now() - b.at > 30 * 60000 || location.pathname !== TICKET_PATH) { if (b && Date.now() - b.at > 30 * 60000) sessionStorage.removeItem(TICKET_BACK); return; }
+      const up = [...document.querySelectorAll('[role="dialog"]')].some((d) => /Buat Tiket Kendala Baru/.test(d.textContent));
+      if (up && !b.seen) { b.seen = true; sessionStorage.setItem(TICKET_BACK, JSON.stringify(b)); return; }
+      if (up || !b.seen) return;
+      sessionStorage.removeItem(TICKET_BACK);
+      setTimeout(() => { if (panel) return; open(); view.mode = b.to; view.card = null; drawBody(); if (b.to === "jaga" && typeof jgCandidates === "function") jgCandidates(); }, 600); // after the ERP's own toast
+    }
+    setInterval(() => { if (location.pathname === TICKET_PATH && sessionStorage.getItem(TICKET_GO)) ticketFill(); if (sessionStorage.getItem(TICKET_BACK)) ticketBack(); }, 500);

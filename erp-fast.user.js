@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.50.3
+// @version      3.51.0
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -1877,6 +1877,7 @@
 
     // ---- drawing ----
     let fab = null, panel = null, corner = null, view = { q: "", sel: 0, card: null, radius: 300 }, items = [];
+    let dockWas = null; // where the Dock was when it closed: { v: view, at, top: scroll }
     const css = `
       .erp-dock, .erp-dock-fab { --canvas: #07090b; --card: #090b0c; --raised: #1a1d1e; --edge: #363738; --hair: #262727; --bone: #e9e1dc; --paper: #efefed; --body: #b3b0af; --muted: #8a8b8a;
         --green: #55bc82; --red: #f12614; --blue: #3e7edf; --soft: cubic-bezier(.1, 0, .1, 1); --out: cubic-bezier(.22, 1, .36, 1);
@@ -2301,14 +2302,21 @@
       if (calm()) panel.classList.add("ht-done"); // no motion: no mask either
       { const a = fab.getBoundingClientRect(), b = panel.getBoundingClientRect(); // the halftone wave starts at the Dock button
         panel.style.setProperty("--ox", `${a.left + a.width / 2 - b.left}px`); panel.style.setProperty("--oy", `${a.top + a.height / 2 - b.top}px`); }
-      view = { q: "", sel: 0, card: null, radius: view.radius, mode: bulk && bulk.phase !== "input" ? "bulk" : null }; // a bulk run in progress comes back; an outage only marks the Outage radar row
+      // it opens where you left it (a tool, a card, a search) when that was in the last 15 minutes; a bulk run in progress
+      // always comes back; an outage only marks the Outage radar row
+      const back = dockWas && Date.now() - dockWas.at < 15 * 60000 ? dockWas : null; dockWas = null;
+      view = bulk && bulk.phase !== "input" ? { q: "", sel: 0, card: null, radius: view.radius, mode: "bulk" }
+        : back ? { ...back.v, sel: 0 } : { q: "", sel: 0, card: null, radius: view.radius, mode: null };
       draw(); panel.querySelector("input")?.focus();
       await data(); draw();
+      if (back?.top) { const sc = panel?.querySelector(".scroll"); if (sc) sc.scrollTop = back.top; }
+      if (view.mode === "jaga" && typeof jgCandidates === "function") jgCandidates(); // a ticket made meanwhile drops its row
     }
     // a halftone reveal has finished: drop its mask (see .ht-done)
     document.addEventListener("animationend", (e) => { if (/^erp-ht-(open|open-full|wipe)$/.test(e.animationName) && e.target.closest?.(".erp-dock")) e.target.classList.add("ht-done"); }, true);
     function close() {
       const p = panel; if (!p) return;
+      dockWas = { v: { ...view }, at: Date.now(), top: p.querySelector(".scroll")?.scrollTop || 0 }; // open() comes back here
       panel = null; fab?.setAttribute("aria-expanded", "false"); dropFull(); place();
       if (calm()) p.remove(); else { p.classList.add("out"); setTimeout(() => p.remove(), 230); }
     }
@@ -4584,10 +4592,11 @@
     // ticket and its SPK together, team routing, the duplicate-SPK check), so the Dock doesn't write tickets itself: it opens
     // Tiket → "Buat Tiket Baru", writes the description, and picks the customer as soon as you choose a customer-type
     // "Jenis Kendala". You check it, choose the priority/team if needed, and press "Kirim Tiket" yourself.
-    const TICKET_GO = "erpDock.ticket", TICKET_PATH = "/tickets";
-    function openTicket(r, issue) {
+    const TICKET_GO = "erpDock.ticket", TICKET_PATH = "/tickets", TICKET_BACK = "erpDock.ticketBack";
+    function openTicket(r, issue, from) {
       const text = issue || (r ? `Gangguan pelanggan ${r.nama || r.username} (${r.username}): ` : ""); r ||= {}; // no customer: just the empty form
       sessionStorage.setItem(TICKET_GO, JSON.stringify({ name: r.nama || "", user: r.username || "", docId: r.customerDocId || "", issue: text, at: Date.now() }));
+      if (from) sessionStorage.setItem(TICKET_BACK, JSON.stringify({ to: from, at: Date.now(), seen: false })); else sessionStorage.removeItem(TICKET_BACK);
       close();
       if (location.pathname === TICKET_PATH) return void ticketFill();
       if (window.next?.router?.push) window.next.router.push(TICKET_PATH); else location.assign(TICKET_PATH);
@@ -4640,7 +4649,18 @@
         else if (id === null && items.length > 1) sessionStorage.removeItem(TICKET_GO); // several with this name: the list is open for you to choose
       } finally { ticketBusy = false; }
     }
-    setInterval(() => { if (location.pathname === TICKET_PATH && sessionStorage.getItem(TICKET_GO)) ticketFill(); }, 500);
+    // Back where you came from: a ticket started from Jam jaga brings Jam jaga back once its form closes (sent or
+    // cancelled), re-checked, so the customer you just ticketed drops off the list.
+    function ticketBack() {
+      let b; try { b = JSON.parse(sessionStorage.getItem(TICKET_BACK)); } catch { b = null; }
+      if (!b || Date.now() - b.at > 30 * 60000 || location.pathname !== TICKET_PATH) { if (b && Date.now() - b.at > 30 * 60000) sessionStorage.removeItem(TICKET_BACK); return; }
+      const up = [...document.querySelectorAll('[role="dialog"]')].some((d) => /Buat Tiket Kendala Baru/.test(d.textContent));
+      if (up && !b.seen) { b.seen = true; sessionStorage.setItem(TICKET_BACK, JSON.stringify(b)); return; }
+      if (up || !b.seen) return;
+      sessionStorage.removeItem(TICKET_BACK);
+      setTimeout(() => { if (panel) return; open(); view.mode = b.to; view.card = null; drawBody(); if (b.to === "jaga" && typeof jgCandidates === "function") jgCandidates(); }, 600); // after the ERP's own toast
+    }
+    setInterval(() => { if (location.pathname === TICKET_PATH && sessionStorage.getItem(TICKET_GO)) ticketFill(); if (sessionStorage.getItem(TICKET_BACK)) ticketBack(); }, 500);
     // ---- Tiket NOC: the tickets assigned to Tim NOC, in the Dock ----
     // The ERP's Tiket page loads the 500 newest tickets of every team, so older NOC tickets that are still open fall off it.
     // Here: every ticket assigned to "Tim NOC" (the newest 500 of them), the open ones first, with the page's own SLA rule
@@ -5484,7 +5504,7 @@
       const nm = el("div", "jg-name", titleCase(name)); nm.title = name; box.append(nm, el("div", "jg-meta", meta));
       const acts = el("div", "actions");
       const tk = el("button", `btn${c.sig ? " primary" : ""}`, "Buat tiket"); tk.type = "button";
-      tk.onclick = () => { jg.tix.delete(c.doc); openTicket(r, `Gangguan pelanggan ${name}${r.username ? ` (${r.username})` : ""}: `); };
+      tk.onclick = () => { jg.tix.delete(c.doc); openTicket(r, `Gangguan pelanggan ${name}${r.username ? ` (${r.username})` : ""}: `, "jaga"); };
       acts.append(tk);
       if (c.chat != null) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.onclick = () => chatOpen(c.chat, name); acts.append(ch); }
       else if (r.phone) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.onclick = () => chatWith(name, r.phone, ch); acts.append(ch); }
@@ -5613,10 +5633,25 @@
       if (id != null) chatOpen(id, name);
     }
     const chatTab = () => chw.tabs.find((t) => t.id === chw.cur);
+    const chatWaits = (id) => (typeof jg === "object" && jg.wa || []).find((x) => x.id === id); // still waiting for a reply?
+    // Five tabs at most. A new chat takes the place of one already answered, never one still waiting: the oldest waiting
+    // chat is the most urgent one. Only when all five wait does the one waiting least give way (its draft is kept).
+    function chatRoom(keep = []) {
+      while (chw.tabs.length >= 5) {
+        const free = chw.tabs.filter((t) => !keep.includes(t.id) && t.id !== chw.cur);
+        const pool = free.length ? free : chw.tabs.filter((t) => !keep.includes(t.id));
+        if (!pool.length) return;
+        const done = pool.filter((t) => !chatWaits(t.id)), quiet = done.find((t) => !t.draft) || done[0];
+        const least = quiet || pool.reduce((a, b) => (chatWaits(a.id).at >= chatWaits(b.id).at ? a : b)); // the newest wait
+        if (least.draft) chatDrafts.set(least.id, least.draft);
+        chw.tabs = chw.tabs.filter((t) => t !== least);
+      }
+    }
     // several at once (the pill: every chat waiting for a reply), as tabs; only the one on show is marked read
     function chatOpenAll(list) {
       const pick = list.slice(0, 5); if (!pick.length) return;
-      for (const c of pick) if (!chw.tabs.some((x) => x.id === c.id)) { // in order, the oldest first if (chw.tabs.length >= 5) chw.tabs.shift();
+      for (const c of pick) if (!chw.tabs.some((x) => x.id === c.id)) { // in order, the oldest first
+        chatRoom(pick.map((x) => x.id));
         const t = { id: c.id, title: c.name || "Chat", msgs: [], last: 0, info: null, err: "", draft: chatDrafts.get(c.id) || "", files: [], busy: false }; chw.tabs.push(t); chatLoad(t, true); }
       chatOpen(pick[0].id, pick[0].name);
     }
@@ -5625,7 +5660,7 @@
       if (id == null) return;
       close(); // the Dock makes way
       let t = chw.tabs.find((x) => x.id === id);
-      if (!t) { if (chw.tabs.length >= 5) chw.tabs.shift(); t = { id, title: title || "Chat", msgs: [], last: 0, info: null, err: "", draft: chatDrafts.get(id) || "", files: [], busy: false }; chw.tabs.push(t); chatLoad(t, true); }
+      if (!t) { chatRoom([id]); t = { id, title: title || "Chat", msgs: [], last: 0, info: null, err: "", draft: chatDrafts.get(id) || "", files: [], busy: false }; chw.tabs.push(t); chatLoad(t, true); }
       chw.cur = id; chw.min = false;
       if (!chw.el) { chw.el = el("section", "erp-chat"); chw.el.setAttribute("role", "dialog"); chw.el.setAttribute("aria-label", "WhatsApp chats"); document.body.append(chw.el); chatDrop(); chatDrag(); }
       if (!chw.timer) chw.timer = setInterval(() => { if (!document.hidden) for (const x of chw.tabs) if (x.id === chw.cur || Date.now() % 20000 < 5000) chatLoad(x); }, 5000);
@@ -5718,12 +5753,19 @@
       const box = chw.el?.querySelector(".ch-tabs"); if (!box) return;
       box.replaceChildren(...chw.tabs.map((t) => {
         const b = el("button", `ch-tab${t.id === chw.cur ? " on" : ""}`); b.type = "button"; b.setAttribute("aria-pressed", String(t.id === chw.cur));
-        const w = (typeof jg === "object" && jg.wa || []).find((x) => x.id === t.id), m = w ? jgMin(w.at) : null; // still waiting for a reply?
+        const w = chatWaits(t.id), m = w ? jgMin(w.at) : null;
         const top = el("span", "ch-tabtop"); if (w) top.append(el("i", `ch-wait ${jgLevel(m)}`));
         top.append(el("b", null, t.info ? (t.info.nama_terdaftar || t.info.nama_kontak || t.title) : t.title)); if (w) top.append(el("span", `ch-left ${jgLevel(m)}`, jgLeft(m)));
         b.append(top, el("span", "ch-sub", "")); b.title = "Alt+↑ / Alt+↓ pindah chat";
         b.onclick = () => chatSwitch(t.id);
         return b; }));
+      const more = (typeof jg === "object" && jg.wa || []).filter((w) => !chw.tabs.some((t) => t.id === w.id)); // waiting, not open here
+      if (more.length) {
+        const b = el("button", "ch-more", `+${more.length} menunggu`); b.type = "button";
+        b.title = `${more.length} chat lain menunggu balasan. Klik untuk membuka yang terlama (menggantikan tab yang sudah dibalas).`;
+        b.onclick = () => chatOpen(more[0].id, titleCase(more[0].name || "Chat"));
+        box.append(b);
+      }
       chatSub();
     }
     function chatSub() {
@@ -5849,6 +5891,8 @@
       .erp-chat svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
       .erp-chat .ch-head { display: flex; align-items: stretch; gap: 8px; padding: 6px 6px 0 6px; border-bottom: 1px solid var(--ch-line); background: var(--ch-raised); }
       .erp-chat .ch-tabs { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+      .erp-chat .ch-more { flex: none; align-self: center; margin-left: 6px; padding: 5px 10px; border: 1px solid #e0b252; border-radius: 8px; background: transparent; color: #e0b252; font: 600 12px/1.2 inherit; cursor: pointer; white-space: nowrap; }
+      .erp-chat .ch-more:hover { background: rgba(224, 178, 82, .12); } .erp-chat .ch-more:focus-visible { outline: 2px solid #e9e1dc; outline-offset: 2px; }
       .erp-chat .ch-tab { min-width: 0; max-width: 320px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 14px 9px; border: 0; border-radius: 9px 9px 0 0;
         background: none; color: var(--ch-dim); font: inherit; text-align: left; cursor: pointer; box-shadow: inset 0 -2px 0 transparent; }
       .erp-chat .ch-tabtop { display: flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
@@ -7124,7 +7168,10 @@
         items.forEach((x, i) => x.setAttribute("aria-selected", String(i === view.sel))); items[view.sel].scrollIntoView({ block: "nearest" }); }
       else if (e.key === "Enter" && document.activeElement?.tagName === "INPUT" && items[view.sel]) { e.preventDefault(); items[view.sel].click(); }
     }, true);
-    document.addEventListener("pointerdown", (e) => { if (panel && !panel.contains(e.target) && !fab.contains(e.target) && !e.target.closest?.(".erp-dock-full")) close(); }, true);
+    // a click on the page closes the Dock only from its search; a tool, a card or a modem stays open beside the page you're
+    // checking (Esc, Alt+K, × or the Dock button close it)
+    document.addEventListener("pointerdown", (e) => { if (panel && !panel.contains(e.target) && !fab.contains(e.target) && !e.target.closest?.(".erp-dock-full, .erp-chat, .jg-pill")
+      && !(view.mode || view.card || view.modem || view.nas || view.inc || view.pon)) close(); }, true);
     addEventListener("resize", place);
     addEventListener("erp-fast-saved", () => { if (panel) data().then(drawBody); }); // a fresher list was just saved
 

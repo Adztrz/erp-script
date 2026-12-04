@@ -29,10 +29,25 @@
       if (id != null) chatOpen(id, name);
     }
     const chatTab = () => chw.tabs.find((t) => t.id === chw.cur);
+    const chatWaits = (id) => (typeof jg === "object" && jg.wa || []).find((x) => x.id === id); // still waiting for a reply?
+    // Five tabs at most. A new chat takes the place of one already answered, never one still waiting: the oldest waiting
+    // chat is the most urgent one. Only when all five wait does the one waiting least give way (its draft is kept).
+    function chatRoom(keep = []) {
+      while (chw.tabs.length >= 5) {
+        const free = chw.tabs.filter((t) => !keep.includes(t.id) && t.id !== chw.cur);
+        const pool = free.length ? free : chw.tabs.filter((t) => !keep.includes(t.id));
+        if (!pool.length) return;
+        const done = pool.filter((t) => !chatWaits(t.id)), quiet = done.find((t) => !t.draft) || done[0];
+        const least = quiet || pool.reduce((a, b) => (chatWaits(a.id).at >= chatWaits(b.id).at ? a : b)); // the newest wait
+        if (least.draft) chatDrafts.set(least.id, least.draft);
+        chw.tabs = chw.tabs.filter((t) => t !== least);
+      }
+    }
     // several at once (the pill: every chat waiting for a reply), as tabs; only the one on show is marked read
     function chatOpenAll(list) {
       const pick = list.slice(0, 5); if (!pick.length) return;
-      for (const c of pick) if (!chw.tabs.some((x) => x.id === c.id)) { // in order, the oldest first if (chw.tabs.length >= 5) chw.tabs.shift();
+      for (const c of pick) if (!chw.tabs.some((x) => x.id === c.id)) { // in order, the oldest first
+        chatRoom(pick.map((x) => x.id));
         const t = { id: c.id, title: c.name || "Chat", msgs: [], last: 0, info: null, err: "", draft: chatDrafts.get(c.id) || "", files: [], busy: false }; chw.tabs.push(t); chatLoad(t, true); }
       chatOpen(pick[0].id, pick[0].name);
     }
@@ -41,7 +56,7 @@
       if (id == null) return;
       close(); // the Dock makes way
       let t = chw.tabs.find((x) => x.id === id);
-      if (!t) { if (chw.tabs.length >= 5) chw.tabs.shift(); t = { id, title: title || "Chat", msgs: [], last: 0, info: null, err: "", draft: chatDrafts.get(id) || "", files: [], busy: false }; chw.tabs.push(t); chatLoad(t, true); }
+      if (!t) { chatRoom([id]); t = { id, title: title || "Chat", msgs: [], last: 0, info: null, err: "", draft: chatDrafts.get(id) || "", files: [], busy: false }; chw.tabs.push(t); chatLoad(t, true); }
       chw.cur = id; chw.min = false;
       if (!chw.el) { chw.el = el("section", "erp-chat"); chw.el.setAttribute("role", "dialog"); chw.el.setAttribute("aria-label", "WhatsApp chats"); document.body.append(chw.el); chatDrop(); chatDrag(); }
       if (!chw.timer) chw.timer = setInterval(() => { if (!document.hidden) for (const x of chw.tabs) if (x.id === chw.cur || Date.now() % 20000 < 5000) chatLoad(x); }, 5000);
@@ -134,12 +149,19 @@
       const box = chw.el?.querySelector(".ch-tabs"); if (!box) return;
       box.replaceChildren(...chw.tabs.map((t) => {
         const b = el("button", `ch-tab${t.id === chw.cur ? " on" : ""}`); b.type = "button"; b.setAttribute("aria-pressed", String(t.id === chw.cur));
-        const w = (typeof jg === "object" && jg.wa || []).find((x) => x.id === t.id), m = w ? jgMin(w.at) : null; // still waiting for a reply?
+        const w = chatWaits(t.id), m = w ? jgMin(w.at) : null;
         const top = el("span", "ch-tabtop"); if (w) top.append(el("i", `ch-wait ${jgLevel(m)}`));
         top.append(el("b", null, t.info ? (t.info.nama_terdaftar || t.info.nama_kontak || t.title) : t.title)); if (w) top.append(el("span", `ch-left ${jgLevel(m)}`, jgLeft(m)));
         b.append(top, el("span", "ch-sub", "")); b.title = "Alt+↑ / Alt+↓ pindah chat";
         b.onclick = () => chatSwitch(t.id);
         return b; }));
+      const more = (typeof jg === "object" && jg.wa || []).filter((w) => !chw.tabs.some((t) => t.id === w.id)); // waiting, not open here
+      if (more.length) {
+        const b = el("button", "ch-more", `+${more.length} menunggu`); b.type = "button";
+        b.title = `${more.length} chat lain menunggu balasan. Klik untuk membuka yang terlama (menggantikan tab yang sudah dibalas).`;
+        b.onclick = () => chatOpen(more[0].id, titleCase(more[0].name || "Chat"));
+        box.append(b);
+      }
       chatSub();
     }
     function chatSub() {
@@ -265,6 +287,8 @@
       .erp-chat svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
       .erp-chat .ch-head { display: flex; align-items: stretch; gap: 8px; padding: 6px 6px 0 6px; border-bottom: 1px solid var(--ch-line); background: var(--ch-raised); }
       .erp-chat .ch-tabs { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+      .erp-chat .ch-more { flex: none; align-self: center; margin-left: 6px; padding: 5px 10px; border: 1px solid #e0b252; border-radius: 8px; background: transparent; color: #e0b252; font: 600 12px/1.2 inherit; cursor: pointer; white-space: nowrap; }
+      .erp-chat .ch-more:hover { background: rgba(224, 178, 82, .12); } .erp-chat .ch-more:focus-visible { outline: 2px solid #e9e1dc; outline-offset: 2px; }
       .erp-chat .ch-tab { min-width: 0; max-width: 320px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 14px 9px; border: 0; border-radius: 9px 9px 0 0;
         background: none; color: var(--ch-dim); font: inherit; text-align: left; cursor: pointer; box-shadow: inset 0 -2px 0 transparent; }
       .erp-chat .ch-tabtop { display: flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }

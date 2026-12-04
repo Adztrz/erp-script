@@ -1,5 +1,6 @@
     // ---- drawing ----
     let fab = null, panel = null, corner = null, view = { q: "", sel: 0, card: null, radius: 300 }, items = [];
+    let dockWas = null; // where the Dock was when it closed: { v: view, at, top: scroll }
     const css = `
       .erp-dock, .erp-dock-fab { --canvas: #07090b; --card: #090b0c; --raised: #1a1d1e; --edge: #363738; --hair: #262727; --bone: #e9e1dc; --paper: #efefed; --body: #b3b0af; --muted: #8a8b8a;
         --green: #55bc82; --red: #f12614; --blue: #3e7edf; --soft: cubic-bezier(.1, 0, .1, 1); --out: cubic-bezier(.22, 1, .36, 1);
@@ -424,14 +425,21 @@
       if (calm()) panel.classList.add("ht-done"); // no motion: no mask either
       { const a = fab.getBoundingClientRect(), b = panel.getBoundingClientRect(); // the halftone wave starts at the Dock button
         panel.style.setProperty("--ox", `${a.left + a.width / 2 - b.left}px`); panel.style.setProperty("--oy", `${a.top + a.height / 2 - b.top}px`); }
-      view = { q: "", sel: 0, card: null, radius: view.radius, mode: bulk && bulk.phase !== "input" ? "bulk" : null }; // a bulk run in progress comes back; an outage only marks the Outage radar row
+      // it opens where you left it (a tool, a card, a search) when that was in the last 15 minutes; a bulk run in progress
+      // always comes back; an outage only marks the Outage radar row
+      const back = dockWas && Date.now() - dockWas.at < 15 * 60000 ? dockWas : null; dockWas = null;
+      view = bulk && bulk.phase !== "input" ? { q: "", sel: 0, card: null, radius: view.radius, mode: "bulk" }
+        : back ? { ...back.v, sel: 0 } : { q: "", sel: 0, card: null, radius: view.radius, mode: null };
       draw(); panel.querySelector("input")?.focus();
       await data(); draw();
+      if (back?.top) { const sc = panel?.querySelector(".scroll"); if (sc) sc.scrollTop = back.top; }
+      if (view.mode === "jaga" && typeof jgCandidates === "function") jgCandidates(); // a ticket made meanwhile drops its row
     }
     // a halftone reveal has finished: drop its mask (see .ht-done)
     document.addEventListener("animationend", (e) => { if (/^erp-ht-(open|open-full|wipe)$/.test(e.animationName) && e.target.closest?.(".erp-dock")) e.target.classList.add("ht-done"); }, true);
     function close() {
       const p = panel; if (!p) return;
+      dockWas = { v: { ...view }, at: Date.now(), top: p.querySelector(".scroll")?.scrollTop || 0 }; // open() comes back here
       panel = null; fab?.setAttribute("aria-expanded", "false"); dropFull(); place();
       if (calm()) p.remove(); else { p.classList.add("out"); setTimeout(() => p.remove(), 230); }
     }
