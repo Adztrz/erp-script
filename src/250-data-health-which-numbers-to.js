@@ -291,6 +291,7 @@
       const key = `near:${r.username}`, old = mapWas?.get(key), full = old?.classList.contains("full");
       const map = full ? old : el("div", "map"); map.setAttribute("role", "group"); map.setAttribute("aria-label", `Map of ${n.list.length} customers within ${view.radius} metres`); map.dataset.what = key;
       if (full) { map.fullHome = el("span"); map.kept = true; }
+      else if (old?.spk) map.spk = old.spk; // SPK picks survive the card redrawing
       const pon = el("div", "ponbox");
       box.append(full ? map.fullHome : map, cartoKeyRow(() => drawBody()), pon);
       const rows = [];
@@ -442,7 +443,7 @@
       fs.setAttribute("aria-label", full ? "Keluar layar penuh" : "Layar penuh"); fs.onclick = () => toggleFull(box); zoom.append(fs);
       for (const [t, dz, label] of [["+", 1, "Perbesar"], ["−", -1, "Perkecil"]]) { const b = el("button", null, t); b.type = "button"; b.setAttribute("aria-label", label);
         b.disabled = (dz > 0 && z >= T.max) || (dz < 0 && z <= 10); b.onclick = () => { view.zoom = (view.zoom || 0) + dz; tileMap(box, r, n, radius, rows); }; zoom.append(b); }
-      zoom.append(recentre(box), rxButton(box), baseButton(box, kind), techButton(box), shareButton(box));
+      zoom.append(recentre(box), rxButton(box), baseButton(box, kind), techButton(box), spkButton(box), shareButton(box)); // SPK here too, as on the area maps
       // full screen hides the card's radius buttons, so the map gets its own (the card follows)
       if (full) for (const m of RADII) {
         const b = el("button", `bm rad${m === 100 ? " first" : ""}${radius === m ? " on" : ""}`, m < 1000 ? String(m) : `${m / 1000}k`); b.type = "button"; b.setAttribute("aria-pressed", String(radius === m));
@@ -462,7 +463,7 @@
       const ages = n.list.filter((x) => DOWN.has(x.k) && x.t && !named.has(x.r)).slice(0, 150).map((x) => { const [px, py] = world(x.p), t = el("span", `mrx age ${ageOf(x.t)}`, short(Date.now() - x.t));
         t.style.left = `${px - left}px`; t.style.top = `${py - top}px`; t.title = `Mati ${lama(Date.now() - x.t)}`; return t; });
       const tl = techLayer(box, at, w, h, tip, n.c);
-      mapLayers(box, [tiles, ring(0.5, "half"), ring(1, ""), ...briefUnder(scene), ...dots, ...tags, ...ages, me, tl, ...briefOver(scene), tip, zoom, el("span", "attr", T.attr)]);
+      mapLayers(box, [tiles, ring(0.5, "half"), ring(1, ""), ...briefUnder(scene), ...dots, ...tags, ...ages, me, tl, ...briefOver(scene), ...spkLayer(box, scene), tip, zoom, el("span", "attr", T.attr)]);
       swapTiles(box, tiles, { z, kind: carto ? "carto" : kind, left, top, id: `near:${r.username}` });
     }
     // Drag a map to pan it: the picture follows the pointer, and every ~100 px (and on release) the tiles are drawn
