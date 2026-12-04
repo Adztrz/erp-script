@@ -99,7 +99,8 @@
     function draw() {
       if (!panel) return;
       const top = el("div", "top"), input = el("input"); input.placeholder = "Customer, modem SN, page or tool…"; input.value = view.q; input.setAttribute("aria-label", "Search the Dock");
-      input.oninput = () => { view.q = input.value; view.sel = 0; view.card = null; view.mode = null; view.modem = null; drawBody(); };
+      input.oninput = () => { if (view.mode === "tickets") { ntState.q = input.value; drawBody(); return; } // a filter, not a new search
+        view.q = input.value; view.sel = 0; view.card = null; view.mode = null; view.modem = null; drawBody(); };
       input.onpaste = (e) => { const t = e.clipboardData?.getData("text") || ""; if (t.split("\n").filter((x) => x.trim()).length >= 2) { e.preventDefault(); openBulk(t); } }; // a pasted list: Bulk Lunas
       const shut = el("button", "shut"); shut.type = "button"; shut.setAttribute("aria-label", "Close the Dock"); shut.title = "Close (Esc)"; shut.append(svg(ICON.x)); shut.onclick = () => { close(); fab?.focus(); };
       const mono = el("button", "shut"); mono.type = "button"; mono.setAttribute("aria-label", "Monochrome theme"); mono.setAttribute("aria-pressed", String(monoOn()));
@@ -120,7 +121,24 @@
     // place, and a map open full screen stays open and takes the new data instead of closing under you
     let mapWas = null;
     const viewSig = () => JSON.stringify([view.mode || null, view.card?.username || null, view.nas || null, view.inc || null, view.pon || null, view.modem || null]);
+    // "Lainnya": the less used buttons of a place, folded behind one toggle (open stays open for that ticket or card)
+    const moreOpen = new Set();
+    function moreActs(acts, list, key) {
+      if (!list.length) return;
+      const on = moreOpen.has(key), t = el("button", "btn more-t", on ? "Lainnya ▴" : "Lainnya ▾"); t.type = "button"; t.setAttribute("aria-expanded", String(on));
+      t.onclick = () => { if (moreOpen.has(key)) moreOpen.delete(key); else moreOpen.add(key); const was = panel?.querySelector(".scroll")?.scrollTop; drawBody(); const sc = panel?.querySelector(".scroll"); if (sc && was != null) sc.scrollTop = was; };
+      acts.append(t); if (on) acts.append(...list);
+    }
+    // the top box searches the whole Dock; in Tiket NOC it filters the tickets instead (Esc clears it, ← Back leaves)
+    function topBox() {
+      const i = panel?.querySelector(".top input"); if (!i) return;
+      const tk = view.mode === "tickets", want = tk ? ntState.q : view.q;
+      i.placeholder = tk ? "Cari tiket: nomor, nama, masalah…" : "Customer, modem SN, page or tool…";
+      i.setAttribute("aria-label", tk ? "Cari tiket Tim NOC" : "Search the Dock");
+      if (i.value !== want) i.value = want;
+    }
     function drawBody() {
+      topBox();
       const body = panel?.querySelector(".scroll"); if (!body) return;
       const was = (mapWas = new Map([...document.querySelectorAll(".erp-dock .map[data-what]")].map((m) => [m.dataset.what, m])));
       const full = fullMap(); if (full) full.kept = false;
@@ -204,11 +222,15 @@
       const tech = techBox(r);
       const acts = el("div", "actions rise"); acts.style.setProperty("--i", "2");
       const act = (label, fn, primary) => { const b = el("button", `btn${primary ? " primary" : ""}`, label); b.type = "button"; b.onclick = fn; acts.append(b); };
-      act("Open in LDN", () => openIn.ldn(r), true); act("Remote ↗", () => remoteGo(r)); act("Invoices", () => openIn.invoices(r)); act("Map Terpadu", () => openIn.map(r)); act("Master", () => openIn.master(r)); act("Open ticket", () => openTicket(r)); if (digits(r.phone)) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.title = "Their WhatsApp chat, in a panel here"; ch.onclick = () => chatWith(r.nama || r.username, r.phone, ch); acts.append(ch); }
-      const loc = where(r); if (loc) { const a = el("a", "btn", "Google Maps"); a.href = `https://www.google.com/maps?q=${loc.lat},${loc.lng}`; a.target = "_blank"; a.rel = "noreferrer"; acts.append(a); }
+      // one primary (a disturbance needs a ticket), the everyday ones beside it, the rest under Lainnya
+      act("Open ticket", () => openTicket(r), true); if (digits(r.phone)) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.title = "Their WhatsApp chat, in a panel here"; ch.onclick = () => chatWith(r.nama || r.username, r.phone, ch); acts.append(ch); }
+      act("Remote ↗", () => remoteGo(r)); act("Open in LDN", () => openIn.ldn(r));
+      const more = [], extra = (label, fn) => { const b = el("button", "btn", label); b.type = "button"; b.onclick = fn; more.push(b); };
+      extra("Invoices", () => openIn.invoices(r)); extra("Map Terpadu", () => openIn.map(r)); extra("Master", () => openIn.master(r));
+      const loc = where(r); if (loc) { const a = el("a", "btn", "Google Maps"); a.href = `https://www.google.com/maps?q=${loc.lat},${loc.lng}`; a.target = "_blank"; a.rel = "noreferrer"; more.push(a); }
       const link = linkBox(r), lb = el("button", "btn", "1× link"); lb.type = "button"; lb.onclick = () => link.send();
       lb.title = !r.customerDocId ? "Needs the customer list refreshed (LDN → Pelanggan → Update)" : !digits(r.phone) ? "No phone number: the ERP needs one to send the link" : "Make the one-click login link and send it on WhatsApp, as Master Pelanggan does";
-      lb.disabled = !r.customerDocId || !digits(r.phone); acts.append(lb);
+      lb.disabled = !r.customerDocId || !digits(r.phone); more.push(lb); moreActs(acts, more, `card${r.username}`);
       const bill = payBox(r); billDraw(bills.get(r.username));
       if (r.outside) { // in the ERP, not in LDN RADIUS: say so first; the line readings come from RADIUS, so they're left out
         const n = el("p", "outside-note rise");

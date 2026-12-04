@@ -91,6 +91,8 @@
       .erp-dock .copy { margin-left: 6px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; padding: 0 4px; border-radius: 4px; }
       .erp-dock .copy:hover { color: var(--paper); background: var(--raised); }
       .erp-dock .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 4px 12px; }
+      .erp-dock .nt-auto { margin: 14px 6px 8px; padding-top: 10px; border-top: 1px solid var(--hair); } .erp-dock .nt-auto summary { cursor: pointer; }
+      .erp-dock .nt-auto p { margin: 8px 0; } .erp-dock .nt-auto .eyebrow { margin: 12px 0 4px; } .erp-dock .actions .more-t { color: var(--muted); }
       .erp-dock .btn { height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--paper); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
         box-shadow: inset 0 0 0 1px var(--edge); transition: box-shadow .2s, transform .1s; text-decoration: none; display: inline-flex; align-items: center; }
       .erp-dock .btn:hover { box-shadow: inset 0 0 0 1px #696a68; } .erp-dock .btn:active { transform: scale(.97); }

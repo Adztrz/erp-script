@@ -350,9 +350,10 @@
       return [two, lab("Note", note)];
     }
     // press once to arm (5 s), again to pay
-    function armButton(st, label, armedLabel, onPay, redraw, key) {
+    // a button that asks for a second click (5 s); quiet: a secondary button until it's armed (one primary per place)
+    function armButton(st, label, armedLabel, onPay, redraw, key, quiet) {
       const armed = st.armed > Date.now();
-      const btn = el("button", `btn wide ${armed ? "arm" : "primary"}`, armed ? armedLabel : label); btn.type = "button"; btn.dataset.k = key;
+      const btn = el("button", `btn wide ${armed ? "arm" : quiet ? "" : "primary"}`, armed ? armedLabel : label); btn.type = "button"; btn.dataset.k = key;
       btn.onclick = () => { if (st.armed > Date.now()) onPay(); else { st.armed = Date.now() + 5000; redraw(); setTimeout(() => { if (st.armed && st.armed <= Date.now()) { st.armed = 0; redraw(); } }, 5100); } };
       return btn;
     }

@@ -30,6 +30,23 @@
     }
     const ntAge = (t) => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 60 ? `${m} mnt` : m < 48 * 60 ? `${Math.round(m / 60)} jam` : `${Math.round(m / 1440)} hari`; };
     const ntWhen = (t) => (t ? new Date(t).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
+    // Auto-close lives at the foot of the list, folded: it closes real tickets from this browser, so it shows whether it's on,
+    // what it would close and what it closed, and switching it on takes a second click
+    function ntAutoBox() {
+      const on = ntAutoOn(), ap = ntState.autoPicks, done = ls.get(NT_AUTO_LOG, []).filter((x) => Date.now() - x.at < 24 * 3600000);
+      if (!ap || Date.now() - ap.at > 5 * 60000) { if (!ntAutoBusy) ntAutoRound(); }
+      const box = el("details", "note nt-auto"); box.open = !!ntState.autoOpen; box.ontoggle = () => { ntState.autoOpen = box.open; };
+      const n = ap?.list.length || 0;
+      box.append(el("summary", null, `Auto-close: ${on ? "nyala" : "mati"}${n ? ` · ${on ? "ditutup di putaran berikut" : "akan ditutup bila nyala"}: ${n}` : ""}${done.length ? ` · 24 jam terakhir: ${done.length}` : ""}`));
+      box.append(el("p", null, "Tiap 5 menit, tiket \"internet mati / offline\" yang masih terbuka ditutup begitu pelanggannya online lagi 15 menit (login sesudah laporan, masih tersambung). Tiket internet lambat dan lainnya tetap terbuka; tiket yang ditahan (Tahan Auto-Close) tidak disentuh. Berjalan dari browser ini, dengan akun Anda."));
+      if (on) { const b = el("button", "btn", "Matikan Auto-close"); b.type = "button"; b.onclick = () => { ls.set(NT_AUTO, false); drawBody(); }; box.append(b); }
+      else { ntState.autoArm ||= { armed: 0 };
+        const b = armButton(ntState.autoArm, "Nyalakan Auto-close", "Klik lagi: tiket ditutup otomatis dari browser ini", () => { ntState.autoArm.armed = 0; ls.set(NT_AUTO, true); drawBody(); }, () => drawBody(), "ntauto", true);
+        b.classList.remove("wide"); box.append(b); }
+      if (n) { box.append(el("div", "eyebrow", on ? "Ditutup di putaran berikut" : "Akan ditutup bila nyala")); for (const x of ap.list) box.append(el("div", null, `${x.tid} · ${x.name} · ${x.why}`)); }
+      if (done.length) { box.append(el("div", "eyebrow", "Ditutup otomatis, 24 jam terakhir")); for (const x of done.slice(0, 30)) box.append(el("div", null, `${hhmm(x.at)} · ${x.tid} · ${x.name} · ${x.why}`)); }
+      return box;
+    }
     function ntView() {
       const out = [], head = el("div", "rhead"), e = el("div", "eyebrow"); e.style.margin = "10px 6px 6px"; e.append("Tiket NOC");
       const calm = ntState.calm; ntState.calm = false; ntState.sig = ntSig();
@@ -49,20 +66,6 @@
         const b = el("button", null, `${label} ${n}`); b.type = "button"; b.setAttribute("aria-pressed", String(ntState.tab === k));
         b.onclick = () => { ntState.tab = k; drawBody(); }; tabs.append(b); }
       out.push(tabs);
-      { const on = ntAutoOn(), row = el("div", "note"), b = el("button", "btn", on ? "Auto-close: on" : "Auto-close: off"); b.type = "button"; b.setAttribute("aria-pressed", String(on));
-        b.onclick = () => { ls.set(NT_AUTO, !on); drawBody(); };
-        row.append(b, ` ${on ? "Every 5 minutes, an open \"internet mati / offline\" ticket is closed once its customer has been back online for 15 minutes (logged in after the report, still on now). Slow-internet and other tickets stay open; a ticket on hold (Tahan Auto-Close) is left alone." : "Off: tickets stay open until closed by hand."}`);
-        row.style.margin = "0 6px 8px"; out.push(row);
-        const ap = ntState.autoPicks;
-        if (!ap || Date.now() - ap.at > 5 * 60000) { if (!ntAutoBusy) ntAutoRound(); }
-        else if (ap.list.length) { const d = el("details", "note"); d.style.margin = "0 6px 8px"; d.append(el("summary", null, `${on ? "Closing at the next round" : "Would close now"}: ${ap.list.length} (customer back online)`));
-          for (const x of ap.list) d.append(el("div", null, `${x.tid} · ${x.name} · ${x.why}`)); out.push(d); }
-        const done = ls.get(NT_AUTO_LOG, []).filter((x) => Date.now() - x.at < 24 * 3600000);
-        if (done.length) { const d = el("details", "note"); d.style.margin = "0 6px 8px"; d.append(el("summary", null, `Auto-closed in the last 24 hours: ${done.length}`));
-          for (const x of done.slice(0, 30)) d.append(el("div", null, `${hhmm(x.at)} · ${x.tid} · ${x.name} · ${x.why}`)); out.push(d); } }
-      const q = el("input", "field"); q.placeholder = "Cari ID / nama / masalah"; q.value = ntState.q; q.style.margin = "0 6px 8px"; q.style.width = "calc(100% - 12px)";
-      q.oninput = () => { ntState.q = q.value; const pos = q.selectionStart; drawBody(); const n = document.querySelector(".erp-dock input.nt-q"); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
-      q.classList.add("nt-q"); out.push(q);
       const needle = fold(ntState.q.trim());
       let list = ntState.tab === "aktif" ? active : ntState.tab === "lewat" ? late : ntState.tab === "selesai" ? all.filter((t) => t.status === "Terselesaikan") : all;
       if (needle) list = list.filter((t) => fold(`${t.ticketId} ${t.customerName} ${t.issue} ${t.category}`).includes(needle));
@@ -75,7 +78,8 @@
       list.slice(0, 80).forEach((t, i, a) => {
         if (bySla && old(t) && (i === 0 || !old(a[i - 1]))) out.push(el("p", "note nt-split", `Sebelum 1 Des, tidak dinilai KPI · ${list.filter(old).length}`));
         const w = ntItem(t, i); if (calm) w.classList.remove("rise"); out.push(w); });
-      if (list.length > 80) out.push(el("p", "note", `${list.length - 80} more: narrow it with the search.`));
+      if (list.length > 80) out.push(el("p", "note", `${list.length - 80} lagi: persempit dengan pencarian di atas.`));
+      out.push(ntAutoBox());
       return out;
     }
     // the customer has been online since after the ticket was made (a session that started later and is still updated):
@@ -88,7 +92,7 @@
     const ntSig = () => { const l = ntData?.list || [];
       return [l.length, ntData?.err, ntState.msg?.text, ntState.run?.text, ntState.autoPicks?.list.map((x) => x.tid).join(), ls.get(NT_AUTO_LOG, []).length,
         ...l.filter((t) => NT_ACTIVE.test(t.status)).map((t) => `${t.id}${t.status}${t.up}${ntBack(t) ? 1 : 0}${ntSla(t) ?? ""}`)].join("|"); };
-    function ntRedraw() { if (view.mode !== "tickets" || ntSig() === ntState.sig || document.activeElement?.classList.contains("nt-q")) return; ntState.calm = true; drawBody(); }
+    function ntRedraw() { if (view.mode !== "tickets" || ntSig() === ntState.sig || false) return; ntState.calm = true; drawBody(); }
     function ntBack(t) {
       const lv = ntLive(); if (!lv || !customers) return null;
       const r = customers.find((c) => c.customerDocId && c.customerDocId === t.customerId); if (!r?.username) return null;
@@ -121,27 +125,29 @@
       else if (ntState.run) body.append(el("p", "note", `Wait: ${ntState.run.tid || "another ticket"} is being done first (${ntState.run.auto ? "auto-close" : "your last action"}). The buttons come back when it's finished.`));
       if (ntState.done[t.id]) body.append(el("p", `note ${ntState.done[t.id].bad ? "late" : ""}`, ntState.done[t.id].text));
       const acts = el("div", "actions"), arm = (ntState.arms[t.id] ||= {});
-      const act = (key, label, armed, what) => { arm[key] ||= { armed: 0 };
-        const x = armButton(arm[key], label, armed, () => { arm[key].armed = 0; ntRun(t, what); }, () => drawBody(), `nt${t.id}${key}`);
+      const more = [];
+      const act = (key, label, armed, what, quiet) => { arm[key] ||= { armed: 0 };
+        const x = armButton(arm[key], label, armed, () => { arm[key].armed = 0; ntRun(t, what); }, () => drawBody(), `nt${t.id}${key}`, quiet);
         if (ntFrame) x.disabled = true;
         x.classList.remove("wide"); acts.append(x); };
       if (NT_ACTIVE.test(t.status) && t.workOrderId) {
         act("tutup", "Sudah Normal (Tutup)", "Click again: close it as normal again", "tutup");
-        act("esk", "Eskalasi ke Teknisi", "Click again: hand it to the field team", "eskalasi");
-        const h = el("button", "btn", "Tahan / lepas Auto-Close"); h.type = "button"; h.title = "The ERP's Tahan Auto-Close switch for this ticket"; h.onclick = () => ntRun(t, "tahan"); h.disabled = !!ntFrame; acts.append(h);
+        act("esk", "Eskalasi ke Teknisi", "Click again: hand it to the field team", "eskalasi", true);
+        const h = el("button", "btn", "Tahan / lepas Auto-Close"); h.type = "button"; h.title = "The ERP's Tahan Auto-Close switch for this ticket"; h.onclick = () => ntRun(t, "tahan"); h.disabled = !!ntFrame; more.push(h);
       }
       if (NT_ACTIVE.test(t.status) && !t.workOrderId) { // a WA ticket with no SPK: the ERP's "Sudah Normal" does nothing for it
         arm.nospk ||= { armed: 0 };
         const x = armButton(arm.nospk, "Tutup (tanpa SPK)", "Click again: close it, as the ERP's Sudah Normal does", () => { arm.nospk.armed = 0; ntCloseNoSpk(t); }, () => drawBody(), `nt${t.id}nospk`);
         x.classList.remove("wide"); x.title = "This ticket has no SPK, so the ERP's Sudah Normal (Tutup) button does nothing for it"; x.disabled = !!ntFrame; acts.append(x);
       }
-      const ai = el("button", "btn", "AI summary"); ai.type = "button"; ai.title = "The ERP's Buat Ringkasan for this ticket"; ai.disabled = !!ntFrame; ai.onclick = () => ntRun(t, "ringkasan"); acts.append(ai);
-      const d = el("button", "btn", "Detail in ERP ↗"); d.type = "button"; d.title = "This ticket's window on the Tiket page"; d.onclick = () => ntGo(t, "lihat"); acts.append(d);
+      const ai = el("button", "btn", "AI summary"); ai.type = "button"; ai.title = "The ERP's Buat Ringkasan for this ticket"; ai.disabled = !!ntFrame; ai.onclick = () => ntRun(t, "ringkasan"); more.push(ai);
+      const d = el("button", "btn", "Detail in ERP ↗"); d.type = "button"; d.title = "This ticket's window on the Tiket page"; d.onclick = () => ntGo(t, "lihat"); more.push(d);
       const c = customers?.find((r) => r.customerDocId && r.customerDocId === t.customerId);
-      if (c) { const cc = el("button", "btn", "Customer card"); cc.type = "button"; cc.onclick = () => { view.mode = null; view.card = c; view.sel = 0; remember(c); draw(); }; acts.prepend(cc); }
+      if (c) { const cc = el("button", "btn", "Customer card"); cc.type = "button"; cc.onclick = () => { view.mode = null; view.card = c; view.sel = 0; remember(c); draw(); }; acts.append(cc); }
       const waNo = c?.phone || (/^62\d{8,}$/.test(String(t.customerId)) ? t.customerId : (String(t.customerName).match(/\b62\d{8,}\b/) || [])[0]);
       if (waNo) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.title = "The customer's WhatsApp chat, in a panel here"; ch.onclick = () => chatWith(c?.nama || t.customerName, waNo, ch); acts.append(ch); }
-      const cp = el("button", "btn", "Copy"); cp.type = "button"; cp.onclick = () => copy(`${t.ticketId} · ${t.customerName}\n${t.issue}`, cp); acts.append(cp);
+      const cp = el("button", "btn", "Copy"); cp.type = "button"; cp.onclick = () => copy(`${t.ticketId} · ${t.customerName}\n${t.issue}`, cp); more.push(cp);
+      moreActs(acts, more, `nt${t.id}`);
       body.append(acts); wrap.append(body);
       if (!c && t.customerId && t.customerId !== "SYSTEM" && !customers) !ntCustAsked && (ntCustAsked = true) && data().then(ntRedraw).catch(() => {});
       return wrap;

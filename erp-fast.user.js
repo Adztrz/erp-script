@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.51.1
+// @version      3.52.0
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -1968,6 +1968,8 @@
       .erp-dock .copy { margin-left: 6px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; padding: 0 4px; border-radius: 4px; }
       .erp-dock .copy:hover { color: var(--paper); background: var(--raised); }
       .erp-dock .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 4px 12px; }
+      .erp-dock .nt-auto { margin: 14px 6px 8px; padding-top: 10px; border-top: 1px solid var(--hair); } .erp-dock .nt-auto summary { cursor: pointer; }
+      .erp-dock .nt-auto p { margin: 8px 0; } .erp-dock .nt-auto .eyebrow { margin: 12px 0 4px; } .erp-dock .actions .more-t { color: var(--muted); }
       .erp-dock .btn { height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--paper); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
         box-shadow: inset 0 0 0 1px var(--edge); transition: box-shadow .2s, transform .1s; text-decoration: none; display: inline-flex; align-items: center; }
       .erp-dock .btn:hover { box-shadow: inset 0 0 0 1px #696a68; } .erp-dock .btn:active { transform: scale(.97); }
@@ -2720,9 +2722,10 @@
       return [two, lab("Note", note)];
     }
     // press once to arm (5 s), again to pay
-    function armButton(st, label, armedLabel, onPay, redraw, key) {
+    // a button that asks for a second click (5 s); quiet: a secondary button until it's armed (one primary per place)
+    function armButton(st, label, armedLabel, onPay, redraw, key, quiet) {
       const armed = st.armed > Date.now();
-      const btn = el("button", `btn wide ${armed ? "arm" : "primary"}`, armed ? armedLabel : label); btn.type = "button"; btn.dataset.k = key;
+      const btn = el("button", `btn wide ${armed ? "arm" : quiet ? "" : "primary"}`, armed ? armedLabel : label); btn.type = "button"; btn.dataset.k = key;
       btn.onclick = () => { if (st.armed > Date.now()) onPay(); else { st.armed = Date.now() + 5000; redraw(); setTimeout(() => { if (st.armed && st.armed <= Date.now()) { st.armed = 0; redraw(); } }, 5100); } };
       return btn;
     }
@@ -4694,6 +4697,23 @@
     }
     const ntAge = (t) => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 60 ? `${m} mnt` : m < 48 * 60 ? `${Math.round(m / 60)} jam` : `${Math.round(m / 1440)} hari`; };
     const ntWhen = (t) => (t ? new Date(t).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
+    // Auto-close lives at the foot of the list, folded: it closes real tickets from this browser, so it shows whether it's on,
+    // what it would close and what it closed, and switching it on takes a second click
+    function ntAutoBox() {
+      const on = ntAutoOn(), ap = ntState.autoPicks, done = ls.get(NT_AUTO_LOG, []).filter((x) => Date.now() - x.at < 24 * 3600000);
+      if (!ap || Date.now() - ap.at > 5 * 60000) { if (!ntAutoBusy) ntAutoRound(); }
+      const box = el("details", "note nt-auto"); box.open = !!ntState.autoOpen; box.ontoggle = () => { ntState.autoOpen = box.open; };
+      const n = ap?.list.length || 0;
+      box.append(el("summary", null, `Auto-close: ${on ? "nyala" : "mati"}${n ? ` · ${on ? "ditutup di putaran berikut" : "akan ditutup bila nyala"}: ${n}` : ""}${done.length ? ` · 24 jam terakhir: ${done.length}` : ""}`));
+      box.append(el("p", null, "Tiap 5 menit, tiket \"internet mati / offline\" yang masih terbuka ditutup begitu pelanggannya online lagi 15 menit (login sesudah laporan, masih tersambung). Tiket internet lambat dan lainnya tetap terbuka; tiket yang ditahan (Tahan Auto-Close) tidak disentuh. Berjalan dari browser ini, dengan akun Anda."));
+      if (on) { const b = el("button", "btn", "Matikan Auto-close"); b.type = "button"; b.onclick = () => { ls.set(NT_AUTO, false); drawBody(); }; box.append(b); }
+      else { ntState.autoArm ||= { armed: 0 };
+        const b = armButton(ntState.autoArm, "Nyalakan Auto-close", "Klik lagi: tiket ditutup otomatis dari browser ini", () => { ntState.autoArm.armed = 0; ls.set(NT_AUTO, true); drawBody(); }, () => drawBody(), "ntauto", true);
+        b.classList.remove("wide"); box.append(b); }
+      if (n) { box.append(el("div", "eyebrow", on ? "Ditutup di putaran berikut" : "Akan ditutup bila nyala")); for (const x of ap.list) box.append(el("div", null, `${x.tid} · ${x.name} · ${x.why}`)); }
+      if (done.length) { box.append(el("div", "eyebrow", "Ditutup otomatis, 24 jam terakhir")); for (const x of done.slice(0, 30)) box.append(el("div", null, `${hhmm(x.at)} · ${x.tid} · ${x.name} · ${x.why}`)); }
+      return box;
+    }
     function ntView() {
       const out = [], head = el("div", "rhead"), e = el("div", "eyebrow"); e.style.margin = "10px 6px 6px"; e.append("Tiket NOC");
       const calm = ntState.calm; ntState.calm = false; ntState.sig = ntSig();
@@ -4713,20 +4733,6 @@
         const b = el("button", null, `${label} ${n}`); b.type = "button"; b.setAttribute("aria-pressed", String(ntState.tab === k));
         b.onclick = () => { ntState.tab = k; drawBody(); }; tabs.append(b); }
       out.push(tabs);
-      { const on = ntAutoOn(), row = el("div", "note"), b = el("button", "btn", on ? "Auto-close: on" : "Auto-close: off"); b.type = "button"; b.setAttribute("aria-pressed", String(on));
-        b.onclick = () => { ls.set(NT_AUTO, !on); drawBody(); };
-        row.append(b, ` ${on ? "Every 5 minutes, an open \"internet mati / offline\" ticket is closed once its customer has been back online for 15 minutes (logged in after the report, still on now). Slow-internet and other tickets stay open; a ticket on hold (Tahan Auto-Close) is left alone." : "Off: tickets stay open until closed by hand."}`);
-        row.style.margin = "0 6px 8px"; out.push(row);
-        const ap = ntState.autoPicks;
-        if (!ap || Date.now() - ap.at > 5 * 60000) { if (!ntAutoBusy) ntAutoRound(); }
-        else if (ap.list.length) { const d = el("details", "note"); d.style.margin = "0 6px 8px"; d.append(el("summary", null, `${on ? "Closing at the next round" : "Would close now"}: ${ap.list.length} (customer back online)`));
-          for (const x of ap.list) d.append(el("div", null, `${x.tid} · ${x.name} · ${x.why}`)); out.push(d); }
-        const done = ls.get(NT_AUTO_LOG, []).filter((x) => Date.now() - x.at < 24 * 3600000);
-        if (done.length) { const d = el("details", "note"); d.style.margin = "0 6px 8px"; d.append(el("summary", null, `Auto-closed in the last 24 hours: ${done.length}`));
-          for (const x of done.slice(0, 30)) d.append(el("div", null, `${hhmm(x.at)} · ${x.tid} · ${x.name} · ${x.why}`)); out.push(d); } }
-      const q = el("input", "field"); q.placeholder = "Cari ID / nama / masalah"; q.value = ntState.q; q.style.margin = "0 6px 8px"; q.style.width = "calc(100% - 12px)";
-      q.oninput = () => { ntState.q = q.value; const pos = q.selectionStart; drawBody(); const n = document.querySelector(".erp-dock input.nt-q"); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
-      q.classList.add("nt-q"); out.push(q);
       const needle = fold(ntState.q.trim());
       let list = ntState.tab === "aktif" ? active : ntState.tab === "lewat" ? late : ntState.tab === "selesai" ? all.filter((t) => t.status === "Terselesaikan") : all;
       if (needle) list = list.filter((t) => fold(`${t.ticketId} ${t.customerName} ${t.issue} ${t.category}`).includes(needle));
@@ -4739,7 +4745,8 @@
       list.slice(0, 80).forEach((t, i, a) => {
         if (bySla && old(t) && (i === 0 || !old(a[i - 1]))) out.push(el("p", "note nt-split", `Sebelum 1 Des, tidak dinilai KPI · ${list.filter(old).length}`));
         const w = ntItem(t, i); if (calm) w.classList.remove("rise"); out.push(w); });
-      if (list.length > 80) out.push(el("p", "note", `${list.length - 80} more: narrow it with the search.`));
+      if (list.length > 80) out.push(el("p", "note", `${list.length - 80} lagi: persempit dengan pencarian di atas.`));
+      out.push(ntAutoBox());
       return out;
     }
     // the customer has been online since after the ticket was made (a session that started later and is still updated):
@@ -4752,7 +4759,7 @@
     const ntSig = () => { const l = ntData?.list || [];
       return [l.length, ntData?.err, ntState.msg?.text, ntState.run?.text, ntState.autoPicks?.list.map((x) => x.tid).join(), ls.get(NT_AUTO_LOG, []).length,
         ...l.filter((t) => NT_ACTIVE.test(t.status)).map((t) => `${t.id}${t.status}${t.up}${ntBack(t) ? 1 : 0}${ntSla(t) ?? ""}`)].join("|"); };
-    function ntRedraw() { if (view.mode !== "tickets" || ntSig() === ntState.sig || document.activeElement?.classList.contains("nt-q")) return; ntState.calm = true; drawBody(); }
+    function ntRedraw() { if (view.mode !== "tickets" || ntSig() === ntState.sig || false) return; ntState.calm = true; drawBody(); }
     function ntBack(t) {
       const lv = ntLive(); if (!lv || !customers) return null;
       const r = customers.find((c) => c.customerDocId && c.customerDocId === t.customerId); if (!r?.username) return null;
@@ -4785,27 +4792,29 @@
       else if (ntState.run) body.append(el("p", "note", `Wait: ${ntState.run.tid || "another ticket"} is being done first (${ntState.run.auto ? "auto-close" : "your last action"}). The buttons come back when it's finished.`));
       if (ntState.done[t.id]) body.append(el("p", `note ${ntState.done[t.id].bad ? "late" : ""}`, ntState.done[t.id].text));
       const acts = el("div", "actions"), arm = (ntState.arms[t.id] ||= {});
-      const act = (key, label, armed, what) => { arm[key] ||= { armed: 0 };
-        const x = armButton(arm[key], label, armed, () => { arm[key].armed = 0; ntRun(t, what); }, () => drawBody(), `nt${t.id}${key}`);
+      const more = [];
+      const act = (key, label, armed, what, quiet) => { arm[key] ||= { armed: 0 };
+        const x = armButton(arm[key], label, armed, () => { arm[key].armed = 0; ntRun(t, what); }, () => drawBody(), `nt${t.id}${key}`, quiet);
         if (ntFrame) x.disabled = true;
         x.classList.remove("wide"); acts.append(x); };
       if (NT_ACTIVE.test(t.status) && t.workOrderId) {
         act("tutup", "Sudah Normal (Tutup)", "Click again: close it as normal again", "tutup");
-        act("esk", "Eskalasi ke Teknisi", "Click again: hand it to the field team", "eskalasi");
-        const h = el("button", "btn", "Tahan / lepas Auto-Close"); h.type = "button"; h.title = "The ERP's Tahan Auto-Close switch for this ticket"; h.onclick = () => ntRun(t, "tahan"); h.disabled = !!ntFrame; acts.append(h);
+        act("esk", "Eskalasi ke Teknisi", "Click again: hand it to the field team", "eskalasi", true);
+        const h = el("button", "btn", "Tahan / lepas Auto-Close"); h.type = "button"; h.title = "The ERP's Tahan Auto-Close switch for this ticket"; h.onclick = () => ntRun(t, "tahan"); h.disabled = !!ntFrame; more.push(h);
       }
       if (NT_ACTIVE.test(t.status) && !t.workOrderId) { // a WA ticket with no SPK: the ERP's "Sudah Normal" does nothing for it
         arm.nospk ||= { armed: 0 };
         const x = armButton(arm.nospk, "Tutup (tanpa SPK)", "Click again: close it, as the ERP's Sudah Normal does", () => { arm.nospk.armed = 0; ntCloseNoSpk(t); }, () => drawBody(), `nt${t.id}nospk`);
         x.classList.remove("wide"); x.title = "This ticket has no SPK, so the ERP's Sudah Normal (Tutup) button does nothing for it"; x.disabled = !!ntFrame; acts.append(x);
       }
-      const ai = el("button", "btn", "AI summary"); ai.type = "button"; ai.title = "The ERP's Buat Ringkasan for this ticket"; ai.disabled = !!ntFrame; ai.onclick = () => ntRun(t, "ringkasan"); acts.append(ai);
-      const d = el("button", "btn", "Detail in ERP ↗"); d.type = "button"; d.title = "This ticket's window on the Tiket page"; d.onclick = () => ntGo(t, "lihat"); acts.append(d);
+      const ai = el("button", "btn", "AI summary"); ai.type = "button"; ai.title = "The ERP's Buat Ringkasan for this ticket"; ai.disabled = !!ntFrame; ai.onclick = () => ntRun(t, "ringkasan"); more.push(ai);
+      const d = el("button", "btn", "Detail in ERP ↗"); d.type = "button"; d.title = "This ticket's window on the Tiket page"; d.onclick = () => ntGo(t, "lihat"); more.push(d);
       const c = customers?.find((r) => r.customerDocId && r.customerDocId === t.customerId);
-      if (c) { const cc = el("button", "btn", "Customer card"); cc.type = "button"; cc.onclick = () => { view.mode = null; view.card = c; view.sel = 0; remember(c); draw(); }; acts.prepend(cc); }
+      if (c) { const cc = el("button", "btn", "Customer card"); cc.type = "button"; cc.onclick = () => { view.mode = null; view.card = c; view.sel = 0; remember(c); draw(); }; acts.append(cc); }
       const waNo = c?.phone || (/^62\d{8,}$/.test(String(t.customerId)) ? t.customerId : (String(t.customerName).match(/\b62\d{8,}\b/) || [])[0]);
       if (waNo) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.title = "The customer's WhatsApp chat, in a panel here"; ch.onclick = () => chatWith(c?.nama || t.customerName, waNo, ch); acts.append(ch); }
-      const cp = el("button", "btn", "Copy"); cp.type = "button"; cp.onclick = () => copy(`${t.ticketId} · ${t.customerName}\n${t.issue}`, cp); acts.append(cp);
+      const cp = el("button", "btn", "Copy"); cp.type = "button"; cp.onclick = () => copy(`${t.ticketId} · ${t.customerName}\n${t.issue}`, cp); more.push(cp);
+      moreActs(acts, more, `nt${t.id}`);
       body.append(acts); wrap.append(body);
       if (!c && t.customerId && t.customerId !== "SYSTEM" && !customers) !ntCustAsked && (ntCustAsked = true) && data().then(ntRedraw).catch(() => {});
       return wrap;
@@ -6062,7 +6071,8 @@
     function draw() {
       if (!panel) return;
       const top = el("div", "top"), input = el("input"); input.placeholder = "Customer, modem SN, page or tool…"; input.value = view.q; input.setAttribute("aria-label", "Search the Dock");
-      input.oninput = () => { view.q = input.value; view.sel = 0; view.card = null; view.mode = null; view.modem = null; drawBody(); };
+      input.oninput = () => { if (view.mode === "tickets") { ntState.q = input.value; drawBody(); return; } // a filter, not a new search
+        view.q = input.value; view.sel = 0; view.card = null; view.mode = null; view.modem = null; drawBody(); };
       input.onpaste = (e) => { const t = e.clipboardData?.getData("text") || ""; if (t.split("\n").filter((x) => x.trim()).length >= 2) { e.preventDefault(); openBulk(t); } }; // a pasted list: Bulk Lunas
       const shut = el("button", "shut"); shut.type = "button"; shut.setAttribute("aria-label", "Close the Dock"); shut.title = "Close (Esc)"; shut.append(svg(ICON.x)); shut.onclick = () => { close(); fab?.focus(); };
       const mono = el("button", "shut"); mono.type = "button"; mono.setAttribute("aria-label", "Monochrome theme"); mono.setAttribute("aria-pressed", String(monoOn()));
@@ -6083,7 +6093,24 @@
     // place, and a map open full screen stays open and takes the new data instead of closing under you
     let mapWas = null;
     const viewSig = () => JSON.stringify([view.mode || null, view.card?.username || null, view.nas || null, view.inc || null, view.pon || null, view.modem || null]);
+    // "Lainnya": the less used buttons of a place, folded behind one toggle (open stays open for that ticket or card)
+    const moreOpen = new Set();
+    function moreActs(acts, list, key) {
+      if (!list.length) return;
+      const on = moreOpen.has(key), t = el("button", "btn more-t", on ? "Lainnya ▴" : "Lainnya ▾"); t.type = "button"; t.setAttribute("aria-expanded", String(on));
+      t.onclick = () => { if (moreOpen.has(key)) moreOpen.delete(key); else moreOpen.add(key); const was = panel?.querySelector(".scroll")?.scrollTop; drawBody(); const sc = panel?.querySelector(".scroll"); if (sc && was != null) sc.scrollTop = was; };
+      acts.append(t); if (on) acts.append(...list);
+    }
+    // the top box searches the whole Dock; in Tiket NOC it filters the tickets instead (Esc clears it, ← Back leaves)
+    function topBox() {
+      const i = panel?.querySelector(".top input"); if (!i) return;
+      const tk = view.mode === "tickets", want = tk ? ntState.q : view.q;
+      i.placeholder = tk ? "Cari tiket: nomor, nama, masalah…" : "Customer, modem SN, page or tool…";
+      i.setAttribute("aria-label", tk ? "Cari tiket Tim NOC" : "Search the Dock");
+      if (i.value !== want) i.value = want;
+    }
     function drawBody() {
+      topBox();
       const body = panel?.querySelector(".scroll"); if (!body) return;
       const was = (mapWas = new Map([...document.querySelectorAll(".erp-dock .map[data-what]")].map((m) => [m.dataset.what, m])));
       const full = fullMap(); if (full) full.kept = false;
@@ -6167,11 +6194,15 @@
       const tech = techBox(r);
       const acts = el("div", "actions rise"); acts.style.setProperty("--i", "2");
       const act = (label, fn, primary) => { const b = el("button", `btn${primary ? " primary" : ""}`, label); b.type = "button"; b.onclick = fn; acts.append(b); };
-      act("Open in LDN", () => openIn.ldn(r), true); act("Remote ↗", () => remoteGo(r)); act("Invoices", () => openIn.invoices(r)); act("Map Terpadu", () => openIn.map(r)); act("Master", () => openIn.master(r)); act("Open ticket", () => openTicket(r)); if (digits(r.phone)) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.title = "Their WhatsApp chat, in a panel here"; ch.onclick = () => chatWith(r.nama || r.username, r.phone, ch); acts.append(ch); }
-      const loc = where(r); if (loc) { const a = el("a", "btn", "Google Maps"); a.href = `https://www.google.com/maps?q=${loc.lat},${loc.lng}`; a.target = "_blank"; a.rel = "noreferrer"; acts.append(a); }
+      // one primary (a disturbance needs a ticket), the everyday ones beside it, the rest under Lainnya
+      act("Open ticket", () => openTicket(r), true); if (digits(r.phone)) { const ch = el("button", "btn", "Chat"); ch.type = "button"; ch.title = "Their WhatsApp chat, in a panel here"; ch.onclick = () => chatWith(r.nama || r.username, r.phone, ch); acts.append(ch); }
+      act("Remote ↗", () => remoteGo(r)); act("Open in LDN", () => openIn.ldn(r));
+      const more = [], extra = (label, fn) => { const b = el("button", "btn", label); b.type = "button"; b.onclick = fn; more.push(b); };
+      extra("Invoices", () => openIn.invoices(r)); extra("Map Terpadu", () => openIn.map(r)); extra("Master", () => openIn.master(r));
+      const loc = where(r); if (loc) { const a = el("a", "btn", "Google Maps"); a.href = `https://www.google.com/maps?q=${loc.lat},${loc.lng}`; a.target = "_blank"; a.rel = "noreferrer"; more.push(a); }
       const link = linkBox(r), lb = el("button", "btn", "1× link"); lb.type = "button"; lb.onclick = () => link.send();
       lb.title = !r.customerDocId ? "Needs the customer list refreshed (LDN → Pelanggan → Update)" : !digits(r.phone) ? "No phone number: the ERP needs one to send the link" : "Make the one-click login link and send it on WhatsApp, as Master Pelanggan does";
-      lb.disabled = !r.customerDocId || !digits(r.phone); acts.append(lb);
+      lb.disabled = !r.customerDocId || !digits(r.phone); more.push(lb); moreActs(acts, more, `card${r.username}`);
       const bill = payBox(r); billDraw(bills.get(r.username));
       if (r.outside) { // in the ERP, not in LDN RADIUS: say so first; the line readings come from RADIUS, so they're left out
         const n = el("p", "outside-note rise");
@@ -7167,15 +7198,18 @@
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "k") { e.preventDefault(); panel ? close() : open(); return; }
       if (!panel || !panel.contains(document.activeElement) && document.activeElement !== document.body) return;
       // F over the map: full screen (the search box always has focus, so over the map F wins over typing)
-      if ((e.key === "r" || e.key === "R") && view.card && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "")) { e.preventDefault(); remoteGo(view.card); return; }
+      // Alt+R on a card: Remote (a plain R was too easy to hit while typing a name)
+      if (e.code === "KeyR" && view.card && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); remoteGo(view.card); return; }
       if ((e.key === "f" || e.key === "F") && !e.ctrlKey && !e.metaKey && !e.altKey && (panel.querySelector(".map:hover") || fullMap())
         && (document.activeElement === panel.querySelector(".top input") || !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? ""))) { e.preventDefault(); e.stopPropagation(); toggleFull(fullMap() || panel.querySelector(".map:hover")); return; }
       if (e.key === "Escape" && fullMap()) { e.preventDefault(); e.stopPropagation(); toggleFull(fullMap()); return; }
       // typing anywhere in the open Dock goes to its search box, no click needed
       if (view.mode !== "bulk" && /^\S$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "") && !document.activeElement?.isContentEditable) {
+        if (view.mode === "tickets" && !view.card) { panel.querySelector("input")?.focus(); return; } // Tiket NOC: the key filters its list
         if (view.card || view.mode || view.modem) { view.card = null; view.mode = null; view.modem = null; drawBody(); }
         panel.querySelector("input")?.focus(); return; // the key then lands in the box
       }
+      if (e.key === "Escape" && view.mode === "tickets" && !view.card && ntState.q) { e.preventDefault(); ntState.q = ""; drawBody(); return; } // first Esc: clear the filter
       if (e.key === "Escape") { e.preventDefault(); if (view.mode === "bulk" && bulk?.phase !== "paying") { view.mode = null; drawBody(); panel.querySelector("input")?.focus(); } else if (view.modem && !view.card) { view.modem = null; drawBody(); panel.querySelector("input")?.focus(); } else if ((view.mode === "signal" || view.mode === "pon" || view.mode === "health" || view.mode === "map" || view.mode === "incident" || view.mode === "journal") && !view.card) { if (view.pon) { view.pon = null; if (view.from) { view.mode = view.from; view.from = null; } } else view.mode = null; drawBody(); panel.querySelector("input")?.focus(); } else if (view.mode === "radar" && !view.card) { if (view.nas) view.nas = null; else view.mode = null; drawBody(); panel.querySelector("input")?.focus(); } else if (view.card) { view.card = null; drawBody(); panel.querySelector("input")?.focus(); } else { close(); fab?.focus(); } }
       else if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName ?? "") && document.activeElement !== panel.querySelector(".top input")) return; // a form field in the Dock keeps its keys
       else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && items.length) { e.preventDefault(); view.sel = (view.sel + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
