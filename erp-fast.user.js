@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.55.1
+// @version      3.55.2
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -5703,6 +5703,12 @@
       if (!chw.timer) chw.timer = setInterval(() => { if (!document.hidden) for (const x of chw.tabs) if (x.id === chw.cur || Date.now() % 20000 < 5000) chatLoad(x); }, 5000);
       chatDraw(); chatRead(t); setTimeout(() => chw.el && chatSize(), 400); // again once the Dock has closed and the page settled
     }
+    // the whole window: every tab goes, each unsent reply kept for when that chat opens again; nothing else is shown or read
+    function chatCloseAll() {
+      for (const t of chw.tabs) if (t.draft) chatDrafts.set(t.id, t.draft); else chatDrafts.delete(t.id);
+      chw.tabs = []; clearInterval(chw.timer); chw.timer = null; chw.el?.remove(); chw.el = null; chw.cur = null;
+    }
+    // one tab (its own ×, or a middle click): the next tab comes into view but isn't marked read until you pick it
     function chatCloseTab(id) {
       const gone = chw.tabs.find((x) => x.id === id); if (gone?.draft) chatDrafts.set(id, gone.draft); else chatDrafts.delete(id); // reopening brings an unsent reply back
       chw.tabs = chw.tabs.filter((x) => x.id !== id);
@@ -5764,7 +5770,7 @@
     addEventListener("keydown", (ev) => {
       if (ev.key !== "Escape" || !chw.el || chw.min || ev.defaultPrevented || document.querySelector(".ch-lightbox")) return;
       const a = document.activeElement; if (a && a !== document.body && !chw.el.contains(a)) return; // typing somewhere else on the page: not ours
-      ev.preventDefault(); ev.stopPropagation(); chatCloseTab(chw.cur);
+      ev.preventDefault(); ev.stopPropagation(); chatCloseAll();
     }, true);
     // the window: centred, the width of the page's content (Papan Pengumuman) and never narrower than 760 px
     function chatSize() {
@@ -5781,7 +5787,7 @@
       const erp = el("a"); erp.href = `/wa/inbox?c=${t?.id ?? ""}`; erp.title = "Open in Inbox WA"; erp.setAttribute("aria-label", "Open in Inbox WA"); erp.append(svg(IC.out));
       const fold = el("button"); fold.type = "button"; fold.title = chw.min ? "Open" : "Fold"; fold.setAttribute("aria-label", fold.title); fold.append(svg(IC.fold));
       fold.onclick = () => { chw.min = !chw.min; chatDraw(); if (!chw.min) chatRead(chatTab()); };
-      const x = el("button"); x.type = "button"; x.title = "Close this chat (Esc)"; x.setAttribute("aria-label", "Close this chat"); x.append(svg(IC.x)); x.onclick = () => chatCloseTab(chw.cur);
+      const x = el("button"); x.type = "button"; x.title = "Close all chats (Esc)"; x.setAttribute("aria-label", "Close all chats"); x.append(svg(IC.x)); x.onclick = () => chatCloseAll();
       tools.append(erp, fold, x); head.append(tools);
       chw.el.replaceChildren(head, el("div", "ch-body"), el("footer", "ch-foot"), el("div", "ch-drop", "Drop to attach"));
       chatDrawTabs(); if (!chw.min) { chatDrawBody(); chatDrawFoot(); }
@@ -5795,6 +5801,10 @@
         top.append(el("b", null, t.info ? (t.info.nama_terdaftar || t.info.nama_kontak || t.title) : t.title)); if (w) top.append(el("span", `ch-left ${jgLevel(m)}`, jgLeft(m)));
         b.append(top, el("span", "ch-sub", "")); b.title = "Alt+↑ / Alt+↓ switch chats";
         b.onclick = () => chatSwitch(t.id);
+        b.onauxclick = (e) => { if (e.button === 1) { e.preventDefault(); chatCloseTab(t.id); } }; // middle click: close this one
+        const x = el("span", "ch-tabx"); x.setAttribute("role", "button"); x.tabIndex = 0; x.title = "Close this chat"; x.setAttribute("aria-label", `Close ${t.title}`); x.append(svg(IC.x));
+        x.onclick = (e) => { e.stopPropagation(); chatCloseTab(t.id); }; x.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); chatCloseTab(t.id); } };
+        b.append(x);
         return b; }));
       const more = (typeof jg === "object" && jg.wa || []).filter((w) => !chw.tabs.some((t) => t.id === w.id)); // waiting, not open here
       if (more.length) {
@@ -5930,6 +5940,8 @@
       .erp-chat .ch-tabs { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
       .erp-chat .ch-more { flex: none; align-self: center; margin-left: 6px; padding: 5px 10px; border: 1px solid var(--amber); border-radius: 8px; background: transparent; color: var(--amber); font: 600 12px/1.2 inherit; cursor: pointer; white-space: nowrap; }
       .erp-chat .ch-more:hover { background: rgba(224, 178, 82, .12); } .erp-chat .ch-more:focus-visible { outline: 2px solid var(--bone); outline-offset: 2px; }
+      .erp-chat .ch-tab { position: relative; padding-right: 26px !important; } .erp-chat .ch-tabx { position: absolute; top: 6px; right: 5px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 4px; color: var(--ch-dim); opacity: .55; cursor: pointer; }
+      .erp-chat .ch-tabx svg { width: 12px; height: 12px; } .erp-chat .ch-tab:hover .ch-tabx, .erp-chat .ch-tab.on .ch-tabx { opacity: 1; } .erp-chat .ch-tabx:hover { background: var(--ch-line); color: var(--ch-text); } .erp-chat .ch-tabx:focus-visible { outline: 2px solid var(--bone); opacity: 1; }
       .erp-chat .ch-tab { min-width: 0; max-width: 320px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 14px 9px; border: 0; border-radius: 9px 9px 0 0;
         background: none; color: var(--ch-dim); font: inherit; text-align: left; cursor: pointer; box-shadow: inset 0 -2px 0 transparent; }
       .erp-chat .ch-tabtop { display: flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
