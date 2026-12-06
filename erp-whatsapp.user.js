@@ -2,7 +2,7 @@
 // @name         ERP — Dock in WhatsApp Web
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      1.9.2
+// @version      1.10.0
 // @description  The Dock's customer card beside the open chat in WhatsApp Web: who is writing (found by their number, a username they sent, or their name), online or not, plan, area, unpaid months and any outage on their router, with replies that fill in their name, username and bill; Check connection, Pay and the 1× login link are done by the Dock in your open ERP tab. A reply goes into the message box; you send it yourself. The customer list comes from the ERP tab, through Tampermonkey's storage: nothing is fetched from WhatsApp, and nothing leaves this browser.
 // @match        https://*/*
 // @run-at       document-idle
@@ -355,6 +355,19 @@
     .erp-wa .dot.on { background: var(--on); } .erp-wa .dot.iso { background: var(--bad); } .erp-wa .dot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
     .erp-wa .card { display: grid; gap: 16px; }
     .erp-wa .who { display: grid; gap: 8px; }
+    .erp-wa .who .head { display: flex; align-items: flex-start; gap: 10px; } .erp-wa .who .head h3 { flex: 1; }
+    .erp-wa .who .head .back { flex: none; padding: 4px 10px; font-size: 12px; }
+    .erp-wa .who .ids { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--text); font-size: 13px; }
+    .erp-wa .folds { display: grid; gap: 6px; }
+    .erp-wa .fold-h { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 10px; width: 100%; text-align: left; border: 0; border-radius: 8px; padding: 10px 12px; background: var(--bg); box-shadow: var(--shadow-card); color: var(--text); cursor: pointer; font: inherit; }
+    .erp-wa .fold-h:hover { background: var(--raised); }
+    .erp-wa .fold-h b { color: var(--strong); font-weight: 500; font-size: 13px; }
+    .erp-wa .fold-h .s { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .erp-wa .fold-h.warn .s { color: var(--amber); } .erp-wa .fold-h.bad .s { color: #f6b3ab; }
+    .erp-wa .fold-h .chev { color: var(--muted); font-size: 12px; }
+    .erp-wa .fold.open { display: grid; gap: 0; border-radius: 8px; box-shadow: var(--shadow-card); overflow: hidden; }
+    .erp-wa .fold.open > .fold-h { box-shadow: none; border-radius: 0; }
+    .erp-wa .fold.open > .sect { box-shadow: none; border-radius: 0; padding-top: 4px; }
     .erp-wa h3 { margin: 0; color: var(--strong); font-size: 20px; font-weight: 500; letter-spacing: -.01em; line-height: 1.25; text-wrap: balance; }
     .erp-wa .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--raised); font-size: 12px; font-weight: 500; color: var(--strong);
       background-image: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.35) 50%, transparent 70%); background-size: 200% 100%; background-repeat: no-repeat; background-position: -50% 0; }
@@ -641,15 +654,17 @@
     const live = act.user === r.username && act.check?.data ? act.check.data : null, on = live ? live.online : r.online;
     const pill = el("span", "pill"); pill.append(el("span", `dot ${r.isolir ? "iso" : on ? "on" : "off"}`), r.isolir ? "Isolir" : on ? "Online" : "Offline");
     if (live) { pill.title = "As the ERP's sessions said at the last Check"; if (shown.check !== live) { shown.check = live; pill.classList.add("swipe"); } }
-    top.append(copyable(el("h3", null, r.nama || r.username), r.nama || r.username), (() => { const w = el("div", "row"); w.style.alignItems = "center"; w.append(pill, el("span", "how", how === "picked" ? "picked by you" : /in this group/.test(how) ? how : `found by ${how}`)); return w; })());
+    const head = el("div", "head"); head.append(copyable(el("h3", null, r.nama || r.username), r.nama || r.username));
+    if (others || current.pick) { const o = el("button", "btn back", others ? "Not them?" : current.who?.group ? "Back to the group" : "Back"); o.type = "button"; o.onclick = () => { current.pick = null; current.note = ""; if (others) current.who = { ...current.who, guess: true }; draw(); }; head.append(o); }
+    // username and phone, the two you copy most, on one line under the name; the rest is in Details further down
+    const ids = el("div", "ids"); ids.append(copyable(el("span", "mono", r.username), r.username)); if (r.phone) ids.append(copyable(el("span", "mono", r.phone), r.phone));
+    top.append(head, (() => { const w = el("div", "row"); w.style.alignItems = "center"; w.append(pill, el("span", "how", how === "picked" ? "picked by you" : /in this group/.test(how) ? how : `found by ${how}`)); return w; })(), ids);
     card.append(top);
-    // the customer's details come first, under the name
     const dl = el("dl");
     const fact = (k, v, mono) => { if (!v) return; dl.append(el("dt", null, k), copyable(el("dd", mono ? "mono" : null, v), v)); };
-    fact("Username", r.username, true); fact("Plan", r.paket); fact("Area", [titleCase(r.desa), titleCase(r.kec)].filter(Boolean).join(", ")); fact("Router", r.router);
-    fact("Phone", r.phone, true); fact("Address", r.address);
+    fact("Plan", r.paket); fact("Area", [titleCase(r.desa), titleCase(r.kec)].filter(Boolean).join(", ")); fact("Router", r.router);
+    fact("Address", r.address);
     fact("Expires", r.expirasi && !isNaN(new Date(r.expirasi)) ? new Date(r.expirasi).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : r.expirasi);
-    card.append(dl);
     const out = outageOf(r);
     if (out) { const al = el("div", "alert"); al.append(`${out.level === "nofeed" ? "No session data from" : "Outage on"} ${out.title}${out.start ? `, since ${hhmm(out.start)}` : ""}. `);
       const sel = outs.data?.routers.find((x) => x.ip === out.key) ? `r:${out.key}` : outs.data?.pons.find((x) => x.id === out.key) ? `p:${out.key}` : "";
@@ -661,11 +676,12 @@
     else bill.append(el("b", null, "Bills not loaded"), el("span", null, "Open Finance → Invoices in the ERP once to bring this month's"));
     if (data.monthsLoaded) bill.title = `From the ${data.monthsLoaded} invoice month${data.monthsLoaded > 1 ? "s" : ""} the Dock has loaded, ${ago(data.billsAt)}`;
     card.append(bill);
-    card.append(...answerFor(r), ...actionsFor(r), ...trafficFor(r), ...pathFor(r), ...extrasFor(r), ...nearFor(r));
+    card.append(...answerFor(r), ...actionsFor(r));
+    const folds = [...trafficFor(r), ...pathFor(r), ...extrasFor(r), ...nearFor(r)];
+    const det = sectEl(r, "details", "Details", ""); det.append(dl); folds.push(det);
+    det.dataset.sum = [r.paket, titleCase(r.desa), r.router].filter(Boolean).join(" · ");
     const acts = el("div", "row");
     if (data.origin) { const a = el("a", "btn main", "Open in the Dock"), go = svgIcon("M7 17 17 7M9 7h8v8"); go.setAttribute("fill", "none"); go.setAttribute("stroke", "currentColor"); go.setAttribute("stroke-width", "1.8"); go.setAttribute("stroke-linecap", "round"); go.style.cssText = "width:14px;height:14px"; a.append(go); a.href = `${data.origin}/ldn-radius#dock=${encodeURIComponent(r.username)}`; a.target = "erp-dock"; a.rel = "noopener"; acts.append(a); }
-    if (others || current.pick) { const o = el("button", "btn", others ? "Not them?" : current.who?.group ? "Back to the group" : "Back"); o.type = "button"; o.onclick = () => { current.pick = null; current.note = ""; if (others) current.who = { ...current.who, guess: true }; draw(); }; acts.append(o); }
-    card.append(acts);
     const lab = tagDot("Replies", fresh);
     const ed = el("button", "mini sp", "edit"); ed.type = "button"; ed.onclick = () => { editing = true; draw(); }; lab.append(ed);
     const list = el("div", "replies");
@@ -686,7 +702,23 @@
     if (hidden.length) list.append(el("p", "hid", `Not offered: ${hidden.join(", ")} (${b.unpaid.length ? `${b.unpaid.length} month${b.unpaid.length > 1 ? "s" : ""} unpaid` : "paid up"})`));
     const rep = el("div"); rep.style.cssText = "display:grid;gap:10px"; rep.append(lab, list);
     card.append(rep);
+    // the readings you look at now and then: one line each with what it found, opened on a click (and kept open)
+    const more = el("div", "folds"); for (const f of folds) more.append(foldOf(r, f)); card.append(more);
+    if (acts.childNodes.length) card.append(acts);
     body.append(card);
+  }
+  const opened = new Set();
+  function foldOf(r, box) {
+    const tag = box.querySelector(":scope > .tag"), label = tag?.querySelector(".sr")?.textContent || "", key = `${r.username}:${label.split(" · ")[0]}`;
+    const tone = /\b(warn|bad|good)\b/.exec(tag?.className || "")?.[1] || "";
+    const teams = [...box.querySelectorAll(".team b")].map((b) => b.textContent);
+    const sum = (box.dataset.sum || box.querySelector(":scope > p.verdict:not(.tag), :scope > p.warn:not(.tag)")?.textContent || (teams.length ? teams.join(", ") : "") || box.querySelector(":scope > p.how:not(.ld)")?.textContent
+      || (box.querySelector(":scope > p.how.ld, :scope > .ld") ? "reading…" : "")).trim();
+    const open = opened.has(key), b = el("button", `fold-h${tone ? ` ${tone}` : ""}`); b.type = "button"; b.setAttribute("aria-expanded", String(open));
+    b.append(el("b", null, label), el("span", "s", sum), el("span", "chev", open ? "▴" : "▾"));
+    b.onclick = () => { if (opened.has(key)) opened.delete(key); else opened.add(key); draw(); };
+    if (!open) return b;
+    const w = el("div", "fold open"); tag?.remove(); box.classList.remove("arrive"); w.append(b, box); return w;
   }
 
   // ---------- outages: the ERP Dock's radar, here ----------
