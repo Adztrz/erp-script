@@ -2,7 +2,7 @@
 // @name         ERP — Dock, fast search, faster Work Orders and Planning
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      3.55.2
+// @version      3.56.0
 // @description  Work Orders: loads the newest 500 of each list instead of 8,000 (1000 or All any time). Approvals: shows the first 50 waiting reports (100 or All any time), and a Review queue that goes through them from the keyboard on the ERP's own review window, or approves the ones you tick. Planning: reuses the 11 MB of network assets for 15 minutes, and a district picker keeps the cable route lists short so the form stops lagging; Bulk SPK makes one SPK per FDT → FAT route from a pasted message, or a set number of activation SPKs per technician ("Budi santoso 10 spk"), no form needed. LDN Radius → Pelanggan and Finance → Invoices: instant search as you type, any word order, spacing and punctuation ignored, forgiving of spelling (winna = wina).
 // @match        https://*/*
 // @run-at       document-start
@@ -4245,8 +4245,28 @@
     const vkey = (d) => fold(d).replace(/ /g, ""); // "Jetiskidul" and "Jetis Kidul" are one village
     const byKind = (l) => { const order = { field: 0, area: 1, backbone: 2, office: 3 }; return [...l].sort((a, b) => order[teamKind(a.name)] - order[teamKind(b.name)]); };
     const teamsFor = (desa) => byKind(techMap?.by.get(vkey(desa)) || []);
+    // Areas split by hand, in the Dock only (the ERP's map stays as it is): Kec. Nawangan's field work goes to two pairs,
+    // north and south. Who they are is kept as a hash of each name (the script is public), matched to the ERP's own
+    // technician list by a whole name or any run of words in it ("umam" finds "M Khoirul Umam"). The area head and the
+    // backbone team still come from the ERP.
+    const nameHash = (s) => { let h = 0x811c9dc5; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
+    const SPLITS = [
+      { kec: "nawangan", team: "Tim Nawangan Utara", desa: ["pakisbaru", "penggung", "ngromo", "jetislor", "tokawi"], who: ["f3adbeb9", "86dd3a2d"] },
+      { kec: "nawangan", team: "Tim Nawangan Selatan", desa: ["nawangan", "gondang", "mujing", "sempu"], who: ["f05d0c35", "c2116853"] },
+    ];
+    const nameRuns = (n) => { const w = fold(n).split(" ").filter(Boolean), out = []; for (let i = 0; i < w.length; i++) for (let j = i + 1; j <= w.length; j++) out.push(nameHash(w.slice(i, j).join(" "))); return out; };
+    function splitTeams(r) {
+      const k = vkey(r.desa || ""), kec = fold(r.kecamatanErp || r.district || "");
+      const sp = SPLITS.find((x) => x.desa.includes(k) && (!kec || kec.includes(x.kec))); if (!sp || !techMap) return null;
+      const people = new Map(); for (const t of techMap.teams) for (const m of t.members) if (!people.has(m.n)) people.set(m.n, m);
+      const members = []; // in the order given; the first matching name wins for each
+      for (const h of sp.who) { const m = [...people.values()].find((p) => !members.includes(p) && nameRuns(p.n).includes(h)); if (m) members.push({ n: m.n, lead: false }); }
+      const rest = teamsFor(r.desa).filter((t) => teamKind(t.name) !== "field");
+      return [{ name: sp.team, members, split: true }, ...rest];
+    }
     // the village on file, else the village most of the nearest customers are in, else the area head for the district
     function guessTeams(r) {
+      const split = r.desa ? splitTeams(r) : null; if (split) return { teams: split, how: "" };
       if (r.desa && teamsFor(r.desa).length) return { teams: teamsFor(r.desa), how: "" };
       const lead = r.desa ? `No team covers ${titleCase(r.desa)}` : "No village on file";
       const near = where(r) && customers ? (nearby(r, 1500)?.list || []).slice(0, 25) : [];
