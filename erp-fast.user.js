@@ -4247,7 +4247,7 @@
     const teamsFor = (desa) => byKind(techMap?.by.get(vkey(desa)) || []);
     // Areas split by hand, in the Dock only (the ERP's map stays as it is): Kec. Nawangan's field work goes to two pairs,
     // north and south. Who they are is kept as a hash of each name (the script is public), matched to the ERP's own
-    // technician list by a whole name or any run of words in it ("umam" finds "M Khoirul Umam"). The area head and the
+    // technician list by a whole name or any run of words in it ("budi" finds "M Budi Contoh"). The area head and the
     // backbone team still come from the ERP.
     const nameHash = (s) => { let h = 0x811c9dc5; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
     const SPLITS = [
