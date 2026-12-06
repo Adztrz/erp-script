@@ -2,7 +2,7 @@
 // @name         ERP — Dock in WhatsApp Web
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      1.9.1
+// @version      1.9.2
 // @description  The Dock's customer card beside the open chat in WhatsApp Web: who is writing (found by their number, a username they sent, or their name), online or not, plan, area, unpaid months and any outage on their router, with replies that fill in their name, username and bill; Check connection, Pay and the 1× login link are done by the Dock in your open ERP tab. A reply goes into the message box; you send it yourself. The customer list comes from the ERP tab, through Tampermonkey's storage: nothing is fetched from WhatsApp, and nothing leaves this browser.
 // @match        https://*/*
 // @run-at       document-idle
@@ -265,11 +265,21 @@
     ["Paid, thanks", "Terima kasih Kak {nama}, pembayaran untuk ID {username} sudah kami terima 🙏"],
   ];
   const replies = () => { const v = GM_getValue(REPLIES, null); return Array.isArray(v) && v.length ? v : DEFAULT_REPLIES; };
+  // The bill fill-ins are only ever what is unpaid: with nothing unpaid, or bills not loaded, {tagihan} and {bulan} stay
+  // as they are, so a reply can't tell a paid customer they owe, or say "Rp 0".
   function fill(text, r) {
     const b = billsOf(r), first = titleCase(String(r.nama || "").split(/\s+/)[0] || "");
     const val = { nama: first, namalengkap: titleCase(r.nama), username: r.username, paket: r.paket, desa: titleCase(r.desa), router: r.router,
-      tagihan: rupiah(b.unpaid.length ? b.total : b.last?.amount), bulan: (b.unpaid.length ? b.unpaid : b.last ? [b.last] : []).map((x) => x.period).join(", ") || "bulan ini" };
+      tagihan: b.unpaid.length ? rupiah(b.total) : null, bulan: b.unpaid.length ? b.unpaid.map((x) => x.period).join(", ") : null };
     return text.replace(/\{(\w+)\}/g, (m, k) => (val[k.toLowerCase()] ?? m));
+  }
+  // Which bill state a reply is for: "[unpaid]" or "[paid]" at the end of its name, else read from it: one that names the
+  // bill ({tagihan}, {bulan}) is for an unpaid one, one that thanks for a payment is for a paid one. The rest fit anyone.
+  function replyNeed(name, text) {
+    const tag = /\s*\[(unpaid|paid)\]\s*$/i.exec(name);
+    if (tag) return { name: name.slice(0, tag.index).trim(), need: tag[1].toLowerCase() };
+    const need = /\{(tagihan|bulan)\}/i.test(text) ? "unpaid" : /sudah\s+(kami\s+)?terima|\blunas\b|\bpaid\b/i.test(`${name} ${text}`) ? "paid" : "";
+    return { name, need };
   }
   // Put text into WhatsApp's message box at the cursor: as a paste (keeps line breaks), or typed if the paste is ignored.
   // It is never sent from here.
@@ -391,6 +401,9 @@
     .erp-wa .reply:hover { background: var(--raised); box-shadow: inset 0 0 0 1px var(--edge); }
     .erp-wa .reply b { color: var(--strong); font-weight: 500; font-size: 13px; }
     .erp-wa .reply span { color: var(--muted); font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .erp-wa .reply.unsure { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 45%, transparent); }
+    .erp-wa .reply i { color: var(--amber); font-style: normal; font-size: 12px; }
+    .erp-wa .replies .hid { margin: 0; color: var(--muted); font-size: 12px; }
     .erp-wa .reply.did { box-shadow: inset 0 0 0 1px var(--on); }
     .erp-wa .reply.did b::after { content: " · in the message box"; color: var(--on); font-weight: 400; animation: erp-wa-quick .2s var(--ease-out); }
     .erp-wa .reply.did.copied b::after { content: " · copied"; }
@@ -656,12 +669,21 @@
     const lab = tagDot("Replies", fresh);
     const ed = el("button", "mini sp", "edit"); ed.type = "button"; ed.onclick = () => { editing = true; draw(); }; lab.append(ed);
     const list = el("div", "replies");
-    for (const [name, text] of replies()) {
-      const filled = fill(text, r), b2 = el("button", "reply"); b2.type = "button"; b2.title = `${filled}\n\nClick: into the message box (you send it). Shift+click: copy.`;
+    // a reply for the other bill state isn't offered (and says so below the list); with bills not loaded, the money
+    // replies are offered marked, their amount left as {tagihan} for you to fill
+    const known = b.list.length > 0, hidden = [];
+    for (const [raw, text] of replies()) {
+      const { name, need } = replyNeed(raw, text);
+      if (known && need === "unpaid" && !b.unpaid.length) { hidden.push(name); continue; }
+      if (known && need === "paid" && b.unpaid.length) { hidden.push(name); continue; }
+      const unsure = !known && !!need, filled = fill(text, r), b2 = el("button", `reply${unsure ? " unsure" : ""}`); b2.type = "button";
+      b2.title = `${filled}\n\n${unsure ? "Bills not loaded: check what they owe before sending.\n" : ""}Click: into the message box (you send it). Shift+click: copy.`;
       b2.append(el("b", null, name), el("span", null, filled));
+      if (unsure) b2.append(el("i", null, "Bills not loaded: check before sending"));
       b2.onclick = (e) => { const ok = e.shiftKey ? (navigator.clipboard?.writeText(filled), true) : putInBox(filled); b2.classList.toggle("did", !!ok); b2.classList.toggle("copied", e.shiftKey); setTimeout(() => b2.classList.remove("did", "copied"), 1400); };
       list.append(b2);
     }
+    if (hidden.length) list.append(el("p", "hid", `Not offered: ${hidden.join(", ")} (${b.unpaid.length ? `${b.unpaid.length} month${b.unpaid.length > 1 ? "s" : ""} unpaid` : "paid up"})`));
     const rep = el("div"); rep.style.cssText = "display:grid;gap:10px"; rep.append(lab, list);
     card.append(rep);
     body.append(card);
@@ -1034,7 +1056,7 @@
 
   // The replies as plain text: a line "## Name", then its text (several lines are fine)
   function drawEditor(body) {
-    body.append(el("p", "how", "Each reply starts with a line \"## Name\". Fill-ins: {nama} (first name), {namalengkap}, {username}, {paket}, {desa}, {router}, {tagihan}, {bulan}."));
+    body.append(el("p", "how", "Each reply starts with a line \"## Name\". Fill-ins: {nama} (first name), {namalengkap}, {username}, {paket}, {desa}, {router}, {tagihan}, {bulan}. A reply with {tagihan} or {bulan} is offered only when something is unpaid, a thank-you for a payment only when nothing is; end a name with [unpaid] or [paid] to say so yourself."));
     const ta = el("textarea"); ta.value = replies().map(([n, t]) => `## ${n}\n${t}`).join("\n\n"); ta.spellcheck = false;
     const row = el("div", "row"), save = el("button", "btn main", "Save"), cancel = el("button", "btn", "Cancel"), reset = el("button", "btn", "Defaults");
     save.type = cancel.type = reset.type = "button";
