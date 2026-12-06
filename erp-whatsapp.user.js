@@ -2,7 +2,7 @@
 // @name         ERP — Dock in WhatsApp Web
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      1.10.2
+// @version      1.10.3
 // @description  The Dock's customer card beside the open chat in WhatsApp Web: who is writing (found by their number, a username they sent, or their name), online or not, plan, area, unpaid months and any outage on their router, with replies that fill in their name, username and bill; Check connection, Pay and the 1× login link are done by the Dock in your open ERP tab. A reply goes into the message box; you send it yourself. The customer list comes from the ERP tab, through Tampermonkey's storage: nothing is fetched from WhatsApp, and nothing leaves this browser.
 // @match        https://*/*
 // @run-at       document-idle
@@ -316,7 +316,8 @@
     @keyframes erp-wa-close { to { transform: translateX(16px); opacity: 0; } }
     .erp-wa ::selection { background: rgba(var(--bone-rgb), .28); color: var(--strong); }
     .erp-wa * { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
-    .erp-wa :focus-visible { outline: 2px solid rgba(var(--bone-rgb), .5); outline-offset: 2px; }
+    .erp-wa :focus-visible { outline: 2px solid rgba(var(--bone-rgb), .75); outline-offset: 2px; }
+    .erp-wa-live { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     html.erp-wa-wide #app > div { width: calc(100vw - 340px) !important; max-width: calc(100vw - 340px) !important; }
     .erp-wa-tab { position: fixed; right: 0; top: 50%; transform: translateY(-50%); z-index: 2147483000; width: 28px; height: 64px; border: 0; border-radius: 8px 0 0 8px;
       background: var(--bg); color: var(--bone); cursor: pointer; box-shadow: inset 0 0 0 1px var(--edge), -6px 0 16px rgba(0,0,0,.3); display: grid; place-items: center;
@@ -337,7 +338,7 @@
       transition: border-color .15s var(--ease), box-shadow .15s var(--ease); }
     .erp-wa input:not([type=checkbox]), .erp-wa textarea { width: 100%; padding: 9px 12px; }
     .erp-wa input::placeholder, .erp-wa textarea::placeholder { color: var(--muted); }
-    .erp-wa input:focus, .erp-wa textarea:focus, .erp-wa select:focus { border-color: var(--rule); box-shadow: 0 0 0 3px rgba(var(--bone-rgb), .08); }
+    .erp-wa input:focus, .erp-wa textarea:focus, .erp-wa select:focus { border-color: var(--bone); box-shadow: 0 0 0 2px rgba(var(--bone-rgb), .3); }
     .erp-wa input[type=search]::-webkit-search-cancel-button { display: none; }
     .erp-wa .q { padding: 0 16px 12px; }
     .erp-wa .body { flex: 1; overflow: auto; overflow-x: hidden; padding: 4px 16px 24px; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; gap: 16px; }
@@ -546,18 +547,28 @@
     const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", d); s.append(p); return s; };
   const ROOK = "M4.56 2.00L8.14 2.00L8.14 4.03L10.27 4.03L10.27 2.00L13.65 2.00L13.65 4.03L15.94 4.03L15.94 2.00L19.49 2.00L19.49 5.77L9.75 12.08L9.75 15.38L5.91 17.84L7.62 16.68L7.62 10.44L8.71 9.32L4.56 5.64ZM15.42 9.74L16.45 10.44L16.45 16.03L19.57 19.40L19.57 22.00L4.43 22.00L4.43 19.45L5.91 19.45L11.44 15.64L11.44 12.08Z";
 
+  // one polite live region outside the panel (a redraw doesn't touch it), for what a screen reader should hear
+  let live = null;
+  function say(t) {
+    if (!live?.isConnected) { live = el("div", "erp-wa-live"); live.setAttribute("role", "status"); live.setAttribute("aria-live", "polite"); document.body.append(live); }
+    live.textContent = ""; setTimeout(() => { live.textContent = t; }, 60);
+  }
   function mount() {
     if (!document.getElementById("erp-wa-css")) { const s = el("style"); s.id = "erp-wa-css"; s.textContent = css; document.head.append(s); }
-    if (!tab?.isConnected) { tab = el("button", "erp-wa-tab"); tab.type = "button"; tab.title = "Dock (Alt+K)"; tab.setAttribute("aria-label", "Open the Dock"); tab.append(svgIcon(ROOK)); tab.onclick = () => toggle(true); document.body.append(tab); }
+    if (!tab?.isConnected) { tab = el("button", "erp-wa-tab"); tab.type = "button"; tab.title = "Dock (Alt+K)"; tab.setAttribute("aria-label", "Open the Dock"); tab.append(svgIcon(ROOK)); tab.onclick = () => toggle(true, true); document.body.append(tab); }
     if (GM_getValue(WIDE, true) && !panel) toggle(true);
   }
-  function toggle(on) {
+  let before = null;
+  function toggle(on, asked) {
     GM_setValue(WIDE, on);
-    if (!on) { const p = panel; panel = null; shown.card = ""; shown.list = ""; document.documentElement.classList.remove("erp-wa-wide"); tab.hidden = false;
-      if (p) { p.classList.add("out"); setTimeout(() => p.remove(), 220); } return; }
+    if (!on) { const p = panel, had = p?.contains(document.activeElement); panel = null; shown.card = ""; shown.list = ""; document.documentElement.classList.remove("erp-wa-wide"); tab.hidden = false;
+      if (had) (before?.isConnected && before !== document.body ? before : tab).focus({ preventScroll: true });
+      if (p) { p.classList.add("out"); setTimeout(() => p.remove(), 220); } say("Dock hidden"); return; }
+    if (asked) before = document.activeElement;
     tab.hidden = true; document.documentElement.classList.add("erp-wa-wide");
     if (!panel) { panel = el("aside", "erp-wa"); panel.setAttribute("aria-label", "Dock"); document.body.append(panel); }
     current.key = ""; draw(); readOutages();
+    if (asked) panel.querySelector(".q input")?.focus({ preventScroll: true });
   }
 
   // A redraw builds the panel anew, so what had focus (a Pay field, an armed button, a fold) is found again in the new one
@@ -587,14 +598,18 @@
     const hd = el("header"), mark = svgIcon(ROOK); mark.classList.add("mark"); mark.setAttribute("aria-hidden", "true"); hd.append(mark, el("b", null, "Dock"));
     const age = el("span", "age", data ? `customers ${ago(data.at)}` : "no customer list yet");
     if (!data || Date.now() - data.at > 30 * 60000) { age.classList.add("old"); age.title = "Open the ERP in a tab: the Dock there refreshes the list, and it comes here within a minute"; }
-    const x = el("button", "x"); x.type = "button"; x.title = "Hide (Alt+K)"; x.setAttribute("aria-label", "Hide the Dock"); x.onclick = () => toggle(false);
+    const x = el("button", "x"); x.type = "button"; x.title = "Hide (Alt+K)"; x.setAttribute("aria-label", "Hide the Dock"); x.onclick = () => toggle(false, true);
     { const i = svgIcon("M6 6l12 12M18 6 6 18"); i.setAttribute("fill", "none"); i.setAttribute("stroke", "currentColor"); i.setAttribute("stroke-width", "1.8"); i.setAttribute("stroke-linecap", "round"); x.append(i); }
     hd.append(age, x);
     const qw = el("div", "q"), q = el("input"); q.placeholder = "Name, username, number or village"; q.value = query; q.setAttribute("aria-label", "Search customers");
     // a search, not a login: keeps password managers (Bitwarden, 1Password, LastPass) from offering to fill it
     q.type = "search"; q.autocomplete = "off"; q.name = "erp-wa-find"; for (const a of ["data-bwignore", "data-1p-ignore", "data-lpignore", "data-form-type"]) q.setAttribute(a, a === "data-form-type" ? "other" : "true");
     q.oninput = () => { query = q.value; current.pick = null; draw(); };
-    q.onkeydown = (e) => { if (e.key === "Escape") { query = ""; draw(); } };
+    // Esc clears the search, and hides the Dock when it's already empty; ↓ goes into the list, Enter opens its first one
+    q.onkeydown = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (query) { query = ""; draw(); } else toggle(false, true); }
+      else if (e.key === "ArrowDown" || e.key === "Enter") { const first = panel.querySelector(".body .list .item"); if (!first) return; e.preventDefault(); if (e.key === "Enter") first.click(); else first.focus(); }
+    };
     qw.append(q); panel.append(hd, qw);
     if (keepFocus != null) { q.focus(); q.setSelectionRange(keepFocus, keepFocus); }
     const body = el("div", "body"); panel.append(body); queueMicrotask(() => { body.scrollTop = scrolled; });
@@ -654,6 +669,11 @@
     const wrap = el("div", "list"), sig = rows.map((r) => r.username).join(",");
     if (sig !== shown.list) { wrap.classList.add("arrive"); shown.list = sig; }
     for (const r of rows) wrap.append(item(r, () => onPick(r)));
+    wrap.onkeydown = (e) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const all = [...wrap.querySelectorAll(".item")], i = all.indexOf(document.activeElement); if (i < 0) return;
+      e.preventDefault(); const to = all[i + (e.key === "ArrowDown" ? 1 : -1)]; if (to) to.focus(); else if (e.key === "ArrowUp") panel.querySelector(".q input")?.focus();
+    };
     return wrap;
   }
   function item(r, onPick) {
@@ -665,10 +685,10 @@
 
   // Click a name or a value to copy it (selecting part of it with the mouse still copies just that part, as usual)
   function copyable(node, value) {
-    node.classList.add("cp"); node.title = "Click to copy"; node.tabIndex = 0;
+    node.classList.add("cp"); node.title = "Click to copy"; node.tabIndex = 0; if (!/^H\d$/.test(node.tagName)) { node.setAttribute("role", "button"); node.setAttribute("aria-label", `Copy ${value}`); } // a heading stays a heading
     const go = () => { if (String(getSelection()).trim()) return;
-      navigator.clipboard?.writeText(String(value)).then(() => { node.classList.add("did"); setTimeout(() => node.classList.remove("did"), 1000); }); };
-    node.onclick = go; node.onkeydown = (e) => { if (e.key === "Enter") go(); };
+      navigator.clipboard?.writeText(String(value)).then(() => { node.classList.add("did"); say(`Copied ${value}`); setTimeout(() => node.classList.remove("did"), 1000); }); };
+    node.onclick = go; node.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
     return node;
   }
   function drawCard(body, r, how, others) {
@@ -728,7 +748,7 @@
       b2.title = `${filled}\n\n${unsure ? "Bills not loaded: check what they owe before sending.\n" : ""}Click: into the message box (you send it). Shift+click: copy.`;
       b2.append(el("b", null, name), el("span", null, filled));
       if (unsure) b2.append(el("i", null, "Bills not loaded: check before sending"));
-      b2.onclick = (e) => { const ok = e.shiftKey ? (navigator.clipboard?.writeText(filled), true) : putInBox(filled); b2.classList.toggle("did", !!ok); b2.classList.toggle("copied", e.shiftKey); setTimeout(() => b2.classList.remove("did", "copied"), 1400); };
+      b2.onclick = (e) => { const ok = e.shiftKey ? (navigator.clipboard?.writeText(filled), true) : putInBox(filled); say(e.shiftKey ? "Reply copied" : ok ? "Reply in the message box: press Enter there to send" : "WhatsApp's message box wasn't found"); b2.classList.toggle("did", !!ok); b2.classList.toggle("copied", e.shiftKey); setTimeout(() => b2.classList.remove("did", "copied"), 1400); };
       list.append(b2);
     }
     if (hidden.length) list.append(el("p", "hid", `Not offered: ${hidden.join(", ")} (${b.unpaid.length ? `${b.unpaid.length} month${b.unpaid.length > 1 ? "s" : ""} unpaid` : "paid up"})`));
@@ -887,7 +907,7 @@
     box.append(el("p", `verdict ${d.tone}`, d.kind), el("p", "how", d.cause), el("p", "step", `Next: ${d.step}`));
     const b = el("button", "reply"); b.type = "button"; b.title = "Click: into the message box (you send it). Shift+click: copy.";
     b.append(el("b", null, "Reply"), el("span", null, d.reply));
-    b.onclick = (e) => { const ok = e.shiftKey ? (navigator.clipboard?.writeText(d.reply), true) : putInBox(d.reply); b.classList.toggle("did", !!ok); b.classList.toggle("copied", e.shiftKey); setTimeout(() => b.classList.remove("did", "copied"), 1400); };
+    b.onclick = (e) => { const ok = e.shiftKey ? (navigator.clipboard?.writeText(d.reply), true) : putInBox(d.reply); say(e.shiftKey ? "Reply copied" : ok ? "Reply in the message box: press Enter there to send" : "WhatsApp's message box wasn't found"); b.classList.toggle("did", !!ok); b.classList.toggle("copied", e.shiftKey); setTimeout(() => b.classList.remove("did", "copied"), 1400); };
     box.append(b);
     if (d.waiting) box.append(el("p", "how ld", "Watching for the traffic reading…"));
     return [box];
@@ -1121,7 +1141,7 @@
   // The replies as plain text: a line "## Name", then its text (several lines are fine)
   function drawEditor(body) {
     body.append(el("p", "how", "Each reply starts with a line \"## Name\". Fill-ins: {nama} (first name), {namalengkap}, {username}, {paket}, {desa}, {router}, {tagihan}, {bulan}. A reply with {tagihan} or {bulan} is offered only when something is unpaid, a thank-you for a payment only when nothing is; end a name with [unpaid] or [paid] to say so yourself."));
-    const ta = el("textarea"); ta.value = replies().map(([n, t]) => `## ${n}\n${t}`).join("\n\n"); ta.spellcheck = false;
+    const ta = el("textarea"); ta.value = replies().map(([n, t]) => `## ${n}\n${t}`).join("\n\n"); ta.spellcheck = false; ta.setAttribute("aria-label", "Replies, one per \"## Name\" line");
     const row = el("div", "row"), save = el("button", "btn main", "Save"), cancel = el("button", "btn", "Cancel"), reset = el("button", "btn", "Defaults");
     save.type = cancel.type = reset.type = "button";
     save.onclick = () => { const l = parseReplies(ta.value); if (l.length) GM_setValue(REPLIES, l); editing = false; current.key = ""; draw(); };
@@ -1153,6 +1173,6 @@
   load(GM_getValue(KEY, null));
   GM_addValueChangeListener(KEY, (k, o, v) => { load(v); current.key = ""; tick(); });
   GM_addValueChangeListener(RES, (k, o, v) => answers(v));
-  addEventListener("keydown", (e) => { if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyK") { e.preventDefault(); toggle(!panel); } }, true);
+  addEventListener("keydown", (e) => { if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyK") { e.preventDefault(); toggle(!panel, true); } }, true);
   setInterval(tick, 700);
 })();
