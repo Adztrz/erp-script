@@ -2,7 +2,7 @@
 // @name         ERP — Dock in WhatsApp Web
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      1.10.1
+// @version      1.10.2
 // @description  The Dock's customer card beside the open chat in WhatsApp Web: who is writing (found by their number, a username they sent, or their name), online or not, plan, area, unpaid months and any outage on their router, with replies that fill in their name, username and bill; Check connection, Pay and the 1× login link are done by the Dock in your open ERP tab. A reply goes into the message box; you send it yourself. The customer list comes from the ERP tab, through Tampermonkey's storage: nothing is fetched from WhatsApp, and nothing leaves this browser.
 // @match        https://*/*
 // @run-at       document-idle
@@ -349,6 +349,12 @@
     .erp-wa .item .t { color: var(--strong); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .erp-wa .item .r { color: var(--muted); font: 12px var(--mono); }
     .erp-wa .item .s { grid-column: 2 / 4; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .erp-wa .item.sel { background: var(--raised); box-shadow: inset 2px 0 0 var(--bone); } .erp-wa .item.sel .t { color: var(--strong); }
+    .erp-wa .dot.out { background: transparent; box-shadow: inset 0 0 0 2px var(--bad); }
+    .erp-wa .pill.iso { background: rgba(241,38,20,.16); color: #f6b3ab; }
+    .erp-wa .isoband { display: grid; gap: 2px; padding: 12px 14px; border-radius: 8px; background: #c41e10; color: #fff; }
+    .erp-wa .isoband b { font-weight: 600; font-size: 15px; letter-spacing: .02em; text-transform: uppercase; } .erp-wa .isoband span { font-size: 13px; color: rgba(255,255,255,.92); }
+    .erp-wa dl dd.late { color: var(--amber); }
     .erp-wa .item.miss .t { color: var(--muted); font-weight: 400; }
     .erp-wa .item .s + .s { color: var(--text); }
     .erp-wa .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
@@ -671,7 +677,7 @@
     const top = el("div", "who");
     // after a Check, the pill shows what the sessions said just now, with a shimmer when that's new
     const live = act.user === r.username && act.check?.data ? act.check.data : null, on = live ? live.online : r.online;
-    const pill = el("span", "pill"); pill.append(el("span", `dot ${r.isolir ? "iso" : on ? "on" : "off"}`), r.isolir ? "Isolir" : on ? "Online" : "Offline");
+    const pill = el("span", `pill${r.isolir ? " iso" : ""}`); pill.append(el("span", `dot ${r.isolir ? "iso" : on ? "on" : "off"}`), r.isolir ? "Isolir" : on ? "Online" : "Offline");
     if (live) { pill.title = "As the ERP's sessions said at the last Check"; if (shown.check !== live) { shown.check = live; pill.classList.add("swipe"); } }
     const head = el("div", "head"); head.append(copyable(el("h3", null, r.nama || r.username), r.nama || r.username));
     if (others || current.pick) { const o = el("button", "btn back", others ? "Not them?" : current.who?.group ? "Back to the group" : "Back"); o.type = "button"; o.onclick = () => { current.pick = null; current.note = ""; if (others) current.who = { ...current.who, guess: true }; draw(); }; head.append(o); }
@@ -679,11 +685,17 @@
     const ids = el("div", "ids"); ids.append(copyable(el("span", "mono", r.username), r.username)); if (r.phone) ids.append(copyable(el("span", "mono", r.phone), r.phone));
     top.append(head, (() => { const w = el("div", "row"); w.style.alignItems = "center"; w.append(pill, el("span", "how", how === "picked" ? "picked by you" : /in this group/.test(how) ? how : `found by ${how}`)); return w; })(), ids);
     card.append(top);
+    // isolir changes the whole conversation, so it's a band across the card, with what they owe when it's known
+    if (r.isolir) { const bb = billsOf(r), band = el("div", "isoband");
+      band.append(el("b", null, "Isolir"), el("span", null, bb.unpaid.length ? `${rupiah(bb.total)} unpaid · ${bb.unpaid.map((x) => x.period).join(", ")}` : bb.list.length ? "cut off, though the loaded bills are paid: check the ERP" : "cut off for the bill (bills not loaded)"));
+      card.append(band); }
+    const exp = r.expirasi && !isNaN(new Date(r.expirasi)) ? new Date(r.expirasi) : null, expired = exp && exp.getTime() < Date.now() - 86400000;
     const dl = el("dl");
     const fact = (k, v, mono) => { if (!v) return; dl.append(el("dt", null, k), copyable(el("dd", mono ? "mono" : null, v), v)); };
     fact("Plan", r.paket); fact("Area", [titleCase(r.desa), titleCase(r.kec)].filter(Boolean).join(", ")); fact("Router", r.router);
     fact("Address", r.address);
-    fact("Expires", r.expirasi && !isNaN(new Date(r.expirasi)) ? new Date(r.expirasi).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : r.expirasi);
+    fact("Expires", exp ? `${exp.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}${expired ? " · passed" : ""}` : r.expirasi);
+    if (expired) dl.lastElementChild.classList.add("late");
     const out = outageOf(r);
     if (out) { const al = el("div", "alert"); al.append(`${out.level === "nofeed" ? "No session data from" : "Outage on"} ${out.title}${out.start ? `, since ${hhmm(out.start)}` : ""}. `);
       const sel = outs.data?.routers.find((x) => x.ip === out.key) ? `r:${out.key}` : outs.data?.pons.find((x) => x.id === out.key) ? `p:${out.key}` : "";
@@ -694,11 +706,12 @@
     else if (b.last) bill.append(el("b", null, "Paid up"), el("span", null, `${b.last.period}: ${b.last.status}`));
     else bill.append(el("b", null, "Bills not loaded"), el("span", null, "Open Finance → Invoices in the ERP once to bring this month's"));
     if (data.monthsLoaded) bill.title = `From the ${data.monthsLoaded} invoice month${data.monthsLoaded > 1 ? "s" : ""} the Dock has loaded, ${ago(data.billsAt)}`;
-    card.append(bill);
+    if (!(r.isolir && b.unpaid.length)) card.append(bill); // the isolir band already says what they owe
     card.append(...answerFor(r), ...actionsFor(r));
     const folds = [...trafficFor(r), ...pathFor(r), ...extrasFor(r), ...nearFor(r)];
     const det = sectEl(r, "details", "Details", ""); det.append(dl); folds.push(det);
-    det.dataset.sum = [r.paket, titleCase(r.desa), r.router].filter(Boolean).join(" · ");
+    det.dataset.sum = [expired ? `expired ${exp.toLocaleDateString("id-ID", { day: "numeric", month: "short" })}` : "", r.paket, titleCase(r.desa), r.router].filter(Boolean).join(" · ");
+    if (expired) det.querySelector(".tag")?.classList.add("warn");
     const acts = el("div", "row");
     if (data.origin) { const a = el("a", "btn main", "Open in the Dock"), go = svgIcon("M7 17 17 7M9 7h8v8"); go.setAttribute("fill", "none"); go.setAttribute("stroke", "currentColor"); go.setAttribute("stroke-width", "1.8"); go.setAttribute("stroke-linecap", "round"); go.style.cssText = "width:14px;height:14px"; a.append(go); a.href = `${data.origin}/ldn-radius#dock=${encodeURIComponent(r.username)}`; a.target = "erp-dock"; a.rel = "noopener"; acts.append(a); }
     const lab = tagDot("Replies", fresh);
@@ -772,8 +785,8 @@
     box.append(head);
     if (!outOpen) return box;
     const list = el("div", "outs-list");
-    const row = (sel, title, sub) => { const b = el("button", `item${outSel === sel ? " sel" : ""}`); b.type = "button";
-      b.append(el("span", "dot iso"), el("span", "t", title), el("span", "r", ""), el("span", "s", sub)); b.onclick = () => pickOutage(sel); list.append(b); };
+    const row = (sel, title, sub) => { const b = el("button", `item${outSel === sel ? " sel" : ""}`); b.type = "button"; b.setAttribute("aria-pressed", String(outSel === sel));
+      b.append(el("span", "dot out"), el("span", "t", title), el("span", "r", ""), el("span", "s", sub)); b.onclick = () => pickOutage(sel); list.append(b); };
     for (const x of d.routers) row(`r:${x.ip}`, x.name, `${levelText(x)}${x.since ? ` since ${hhmm(x.since)}` : ""}${x.level !== "nofeed" && x.usual != null ? ` · ${x.open} sessions, usually ${Math.round(x.usual)}` : ""}`);
     for (const x of d.pons) row(`p:${x.id}`, x.title, `PON port · ${x.affected} of ${x.users} down · since ${hhmm(x.start)}`);
     box.append(list);
