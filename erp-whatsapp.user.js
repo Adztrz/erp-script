@@ -2,7 +2,7 @@
 // @name         ERP — Dock in WhatsApp Web
 // @namespace    adztrz
 // @icon         https://raw.githubusercontent.com/Adztrz/erp-script/main/icons/dock.png
-// @version      1.10.0
+// @version      1.10.1
 // @description  The Dock's customer card beside the open chat in WhatsApp Web: who is writing (found by their number, a username they sent, or their name), online or not, plan, area, unpaid months and any outage on their router, with replies that fill in their name, username and bill; Check connection, Pay and the 1× login link are done by the Dock in your open ERP tab. A reply goes into the message box; you send it yourself. The customer list comes from the ERP tab, through Tampermonkey's storage: nothing is fetched from WhatsApp, and nothing leaves this browser.
 // @match        https://*/*
 // @run-at       document-idle
@@ -554,8 +554,27 @@
     current.key = ""; draw(); readOutages();
   }
 
+  // A redraw builds the panel anew, so what had focus (a Pay field, an armed button, a fold) is found again in the new one
+  // by its key and focused, with the caret where it was; while you type in a field, redraws from the polls wait a moment.
+  const focusKey = (e) => e.dataset.k || `${e.tagName}|${e.getAttribute("aria-label") || e.title || e.textContent.trim().slice(0, 40)}`;
+  let holdUntil = 0, held = 0;
   function draw() {
     if (!panel) return;
+    const f = document.activeElement, inside = f && f !== document.body && panel.contains(f) && !f.closest(".q");
+    if (inside && /^(INPUT|TEXTAREA)$/.test(f.tagName) && f.type !== "checkbox" && Date.now() < holdUntil) {
+      if (!held) held = setTimeout(() => { held = 0; draw(); }, holdUntil - Date.now() + 20); return; }
+    clearTimeout(held); held = 0;
+    let k = null, nth = 0, caret = null;
+    if (inside) { k = focusKey(f); nth = [...panel.querySelectorAll("button, input, select, textarea, [tabindex], a[href]")].filter((e) => focusKey(e) === k).indexOf(f);
+      try { if (typeof f.selectionStart === "number") caret = [f.selectionStart, f.selectionEnd]; } catch { /* date inputs have none */ } }
+    drawNow();
+    if (k == null) return;
+    const same = [...panel.querySelectorAll("button, input, select, textarea, [tabindex], a[href]")].filter((e) => focusKey(e) === k && !e.disabled);
+    // gone (a picked customer, a finished action): the card's name, else the search box, so focus stays in the panel
+    const back = same[Math.max(0, Math.min(nth, same.length - 1))] || panel.querySelector(".who h3") || panel.querySelector(".q input"); if (!back) return;
+    back.focus({ preventScroll: true }); if (caret) try { back.setSelectionRange(caret[0], caret[1]); } catch { /* not a text field */ }
+  }
+  function drawNow() {
     const keepFocus = document.activeElement?.closest?.(".erp-wa .q") ? document.activeElement.selectionStart : null;
     const scrolled = panel.querySelector(".body")?.scrollTop || 0; // a redraw keeps your place
     panel.replaceChildren();
@@ -692,7 +711,7 @@
       const { name, need } = replyNeed(raw, text);
       if (known && need === "unpaid" && !b.unpaid.length) { hidden.push(name); continue; }
       if (known && need === "paid" && b.unpaid.length) { hidden.push(name); continue; }
-      const unsure = !known && !!need, filled = fill(text, r), b2 = el("button", `reply${unsure ? " unsure" : ""}`); b2.type = "button";
+      const unsure = !known && !!need, filled = fill(text, r), b2 = el("button", `reply${unsure ? " unsure" : ""}`); b2.type = "button"; b2.dataset.k = `reply:${name}`;
       b2.title = `${filled}\n\n${unsure ? "Bills not loaded: check what they owe before sending.\n" : ""}Click: into the message box (you send it). Shift+click: copy.`;
       b2.append(el("b", null, name), el("span", null, filled));
       if (unsure) b2.append(el("i", null, "Bills not loaded: check before sending"));
@@ -714,7 +733,7 @@
     const teams = [...box.querySelectorAll(".team b")].map((b) => b.textContent);
     const sum = (box.dataset.sum || box.querySelector(":scope > p.verdict:not(.tag), :scope > p.warn:not(.tag)")?.textContent || (teams.length ? teams.join(", ") : "") || box.querySelector(":scope > p.how:not(.ld)")?.textContent
       || (box.querySelector(":scope > p.how.ld, :scope > .ld") ? "reading…" : "")).trim();
-    const open = opened.has(key), b = el("button", `fold-h${tone ? ` ${tone}` : ""}`); b.type = "button"; b.setAttribute("aria-expanded", String(open));
+    const open = opened.has(key), b = el("button", `fold-h${tone ? ` ${tone}` : ""}`); b.type = "button"; b.setAttribute("aria-expanded", String(open)); b.dataset.k = `fold:${key}`;
     b.append(el("b", null, label), el("span", "s", sum), el("span", "chev", open ? "▴" : "▾"));
     b.onclick = () => { if (opened.has(key)) opened.delete(key); else opened.add(key); draw(); };
     if (!open) return b;
@@ -977,7 +996,7 @@
   const actFor = (r) => (act.user === r.username ? act : (act = { user: r.username }));
   // a button that asks to be clicked twice for anything that changes the ERP; the second click within 5 s does it
   function armed(label, confirm, key, fn) {
-    const b = el("button", `btn${act.armed === key ? " main armed" : ""}`, act.armed === key ? confirm : label); b.type = "button";
+    const b = el("button", `btn${act.armed === key ? " main armed" : ""}`, act.armed === key ? confirm : label); b.type = "button"; b.dataset.k = `arm:${key}`;
     b.onclick = () => { if (act.armed !== key) { act.armed = key; draw(); clearTimeout(act.armTimer); act.armTimer = setTimeout(() => { if (act.armed === key) { act.armed = ""; draw(); } }, 5000); return; } act.armed = ""; fn(); };
     return b;
   }
@@ -1032,12 +1051,12 @@
         if (d.state !== "found" || !d.invs.length) box.append(el("p", "how", d.state === "found" ? `Nothing unpaid${d.paidTo ? `, paid to ${d.paidTo}` : ""}.` : d.err || "No invoices for this username."));
         else {
           d.invs.forEach((v, i) => {
-            const res = results.get(v.no), m = el("label", "mrow"), cb = el("input"); cb.type = "checkbox"; cb.checked = f.on.has(v.no) && !res?.ok; cb.disabled = paying || res?.ok;
+            const res = results.get(v.no), m = el("label", "mrow"), cb = el("input"); cb.type = "checkbox"; cb.checked = f.on.has(v.no) && !res?.ok; cb.disabled = paying || res?.ok; cb.dataset.k = `pay:m:${v.no}`;
             tickBox(cb, `m${v.no}`, () => { d.invs.forEach((x, j) => { if (f.skipOlder ? j === i : cb.checked ? j <= i : j >= i) { if (cb.checked) f.on.add(x.no); else f.on.delete(x.no); } }); act.armed = ""; draw(); });
             const t = el("span"); t.append(v.period || v.no, v.status === "Jatuh Tempo" ? el("span", "late", " · overdue") : "");
             m.append(cb, t, el("span", "amt", rupiah(v.amount))); box.append(m);
             const sub = el("div", "msub");
-            if (v.canRecharge && !res?.ok) { const l = el("label"), rc = el("input"); rc.checked = !!f.recharge[v.no]; rc.disabled = paying;
+            if (v.canRecharge && !res?.ok) { const l = el("label"), rc = el("input"); rc.checked = !!f.recharge[v.no]; rc.disabled = paying; rc.dataset.k = `pay:rc:${v.no}`;
               tickBox(rc, `r${v.no}`, () => { f.recharge[v.no] = rc.checked; act.armed = ""; draw(); }); l.append(rc, v.covered ? " recharge (already covered)" : ` recharge RADIUS (expires ${v.expiry || "?"})`); sub.append(l); }
             if (v.hutang) sub.append(el("span", "late", `promised to pay by ${String(v.hutang).slice(0, 10)}`));
             if (res) sub.append(el("span", res.ok ? "good" : "late", res.text + (res.warn ? ` · ${res.warn}` : "")));
@@ -1047,12 +1066,12 @@
             const ch = open.filter((v) => f.on.has(v.no)), total = ch.reduce((n, v) => n + (Number(v.amount) || 0), 0);
             const top = ch.length ? d.invs.indexOf(ch[ch.length - 1]) : -1, skipped = d.invs.filter((v, j) => j < top && !f.on.has(v.no) && !results.get(v.no)?.ok).length;
             const form = el("div", "bform");
-            const sel = el("select"); for (const m of d.methods) { const o = el("option", null, m); o.value = m; o.selected = m === f.method; sel.append(o); } sel.disabled = paying; sel.onchange = () => { f.method = sel.value; act.armed = ""; draw(); };
-            const date = el("input"); date.type = "date"; date.value = f.date; date.disabled = paying; date.onchange = () => { f.date = date.value; act.armed = ""; };
-            const note = el("input"); note.placeholder = skipped ? "Note: why the older months are skipped (10+ letters)" : "Note (optional)"; note.value = f.note; note.disabled = paying; note.setAttribute("data-bwignore", "true"); note.autocomplete = "off";
+            const sel = el("select"); for (const m of d.methods) { const o = el("option", null, m); o.value = m; o.selected = m === f.method; sel.append(o); } sel.disabled = paying; sel.dataset.k = "pay:method"; sel.onchange = () => { f.method = sel.value; act.armed = ""; draw(); };
+            const date = el("input"); date.type = "date"; date.value = f.date; date.disabled = paying; date.dataset.k = "pay:date"; date.onchange = date.oninput = () => { f.date = date.value; act.armed = ""; };
+            const note = el("input"); note.placeholder = skipped ? "Note: why the older months are skipped (10+ letters)" : "Note (optional)"; note.value = f.note; note.disabled = paying; note.dataset.k = "pay:note"; note.setAttribute("data-bwignore", "true"); note.autocomplete = "off";
             note.oninput = () => { f.note = note.value; act.armed = ""; };
             form.append(sel, date, note); box.append(form);
-            if (open.length > 1 && d.maySkip) { const l = el("label", "skipold"), cb = el("input"); cb.checked = f.skipOlder; cb.disabled = paying;
+            if (open.length > 1 && d.maySkip) { const l = el("label", "skipold"), cb = el("input"); cb.checked = f.skipOlder; cb.disabled = paying; cb.dataset.k = "pay:skip";
               tickBox(cb, "skip", () => { f.skipOlder = cb.checked; act.armed = ""; draw(); }); l.append(cb, " Skip older months (the ERP logs it as an override; the note says why)"); box.append(l); }
             if (paying) box.append(busyNote(`Paying ${ch.length === 1 ? ch[0].period : `${ch.length} months`} in the ERP tab…`));
             else if (!ch.length) box.append(el("p", "how", "Tick a month to pay."));
@@ -1117,6 +1136,7 @@
     draw();
   }
 
+  addEventListener("input", (e) => { if (panel?.contains(e.target) && !e.target.closest(".q")) holdUntil = Date.now() + 1500; }, true);
   load(GM_getValue(KEY, null));
   GM_addValueChangeListener(KEY, (k, o, v) => { load(v); current.key = ""; tick(); });
   GM_addValueChangeListener(RES, (k, o, v) => answers(v));
